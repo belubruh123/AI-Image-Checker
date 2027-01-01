@@ -1,0 +1,82 @@
+# AI Image Detector
+
+Scans the screen once a second, finds the pictures on it (web pages, videos, games) and marks each one
+with how likely it is to be AI-generated. Everything runs on the CPU of your own computer; no screenshot leaves it.
+
+- `app/`: the Rust app. One program file plus `model.onnx`.
+- `training/`: data cleaning, teacher, distillation, post-training, tests.
+
+## Using the app
+
+```
+ai-image-detector                    scan the screen live
+ai-image-detector --image FILE...    classify image files
+ai-image-detector --screen FILE      find and classify the pictures in a screenshot file
+```
+
+**Ctrl+Shift+D** (Cmd+Shift+D on a Mac) turns scanning on and off in any program. While it is off the app takes
+no screenshots and uses no CPU. Pick other keys with `--hotkey Ctrl+Alt+F9`.
+
+Red tag: 65% or more likely AI. Green: 35% or less. Grey: not sure.
+
+| System | Notes |
+|---|---|
+| macOS | Allow *Screen Recording* when asked, then start the app again. |
+| Windows | Games must run in borderless or windowed mode; exclusive full screen hides every overlay. |
+| Linux | Needs X11, or Wayland with XWayland. The hotkey only works on X11. |
+
+## Building
+
+```
+cd app && cargo build --profile dist     # Linux, Windows
+cd app && bash macos/bundle.sh out       # macOS, Apple silicon and Intel in one app
+```
+
+`.github/workflows/build.yml` builds all three on GitHub: open *Actions*, *build*, *Run workflow*. Put `model.onnx`
+next to the program.
+
+## How it works
+
+1. **Finding pictures.** Classical image processing on the screenshot, a few milliseconds per screen.
+2. **Classifying.** MobileNetV4 (8.4M parameters) on RGB plus a high-pass residual, which is where generator and
+   upsampling traces are. Each picture is judged from up to five 224 px crops at its real size, not squeezed to a
+   fixed size, so it works at any resolution.
+3. **Tracking.** A still picture is classified once; a video is averaged over frames.
+
+Training is built so that the network cannot use shortcuts:
+
+| Shortcut | What prevents it |
+|---|---|
+| Watermarks | The same invented marks are stamped on real and AI images; corners and borders are hidden at random |
+| File format | Every image is stored the same way before training |
+| Image size | The display size is drawn first and the class second, so size says nothing |
+| "Drawings are AI" | Human-made paintings, card art, screenshots, cartoons and infographics are in the real class |
+
+Robustness comes from training on pairs: an untouched crop and the same image after colour, blur, frequency, noise,
+opacity, rescaling, compression or a simulated phone photo of a screen. Both must get the same answer.
+
+## Training
+
+```
+cd training
+pip install -r requirements.txt
+bash train_all.sh gpu      # NVIDIA GPU, 12 GB or more
+bash train_all.sh cpu      # the same steps, smaller
+```
+
+Or on Kaggle's free GPUs, with four times the data: `python kaggle/push.py run STAGE` for data0, data1, data2, merge,
+teacher, student, post and locked, in that order.
+
+Steps: clean the data, train a DINOv3 teacher with LoRA, distil it into the small network, find the images it still
+gets wrong, train on those, export, then run the locked tests once.
+
+## Status
+
+The model is still being trained, so this repository has no `model.onnx` and no scores yet. Until then the app builds
+but cannot classify. Scores will compare this model with OpenFake's own detector on images that were never used for
+training or tuning: generators it has never seen, pictures from Reddit, and human-made art and screenshots.
+
+## Licence of the data
+
+OpenFake, the main training set, is CC-BY-NC-4.0: **non-commercial use only**. A model trained on it should be treated
+the same way. To sell this, retrain it on data that allows commercial use.

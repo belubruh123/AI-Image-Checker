@@ -1,0 +1,45 @@
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux }
+          - { os: windows-latest, name: windows }
+          - { os: macos-latest, name: macos }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux libraries
+        if: matrix.name == 'linux'
+        run: >
+          sudo apt-get update && sudo apt-get install -y libpipewire-0.3-dev libgbm-dev libwayland-dev
+          libxrandr-dev libxcb1-dev libxkbcommon-dev libegl-dev libdbus-1-dev libclang-dev
+      - run: cargo test --release
+      - name: Build
+        if: matrix.name != 'macos'
+        run: |
+          cargo build --profile dist
+          mkdir out && cp target/dist/ai-image-detector* out/ && rm -f out/*.d out/*.pdb
+          if [ -f model.onnx ]; then cp model.onnx out/; fi  # not there until the model is trained
+      - name: Build for Apple silicon and Intel
+        if: matrix.name == 'macos'
+        run: bash macos/bundle.sh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-image-detector-${{ matrix.name }}
+          path: app/out

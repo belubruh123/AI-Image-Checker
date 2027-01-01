@@ -1,0 +1,7 @@
+/data/
+/out/
+.DS_Store
+training/.venv/
+training/weights/
+app/target/
+__pycache__/
