@@ -8,6 +8,7 @@ cargo build --profile dist --target aarch64-apple-darwin
 cargo build --profile dist --target x86_64-apple-darwin
 mkdir -p "$APP/Contents/MacOS"
 lipo -create -output "$APP/Contents/MacOS/ai-image-detector" target/{aarch64,x86_64}-apple-darwin/dist/ai-image-detector
+mkdir -p "$APP/Contents/Resources" && cp DINOv3-LICENSE.md "$APP/Contents/Resources/"
 if [ -f model.onnx ]; then cp model.onnx "$APP/Contents/MacOS/"; fi  # not there until the model is trained
 cp macos/Info.plist "$APP/Contents/"
 # An ad-hoc signature keeps the Screen Recording permission attached to this app.

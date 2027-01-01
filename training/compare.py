@@ -86,6 +86,9 @@ class Ours:
         return self.net(x)[0] / self.temperature
 
 
+MAYBE_SEEN = {"gpt-image-1.5"}  # training has GPT pictures whose version is not stated
+
+
 def metrics(y, z):
     hit = (z > 0) == y
     rng = np.random.default_rng(0)
@@ -121,6 +124,8 @@ def main():
     det = OpenFake(args.baseline_dir, dev) if args.detector == "openfake" else Ours(args.detector, dev)
     y = np.array([r["label"] for r in rows])
     src = np.array([r["source"] for r in rows])
+    known = {r["source"] for r in load_rows(args.manifest, "train")[0] if r["label"] == 1} | MAYBE_SEEN
+    new = np.array([r["label"] == 1 and r["source"] not in known for r in rows])  # generators never trained on
     result = {"detector": args.detector, "split": args.split, "n_ai": int(y.sum()), "n_real": int((1 - y).sum())}
     for cond in args.conditions:
         t, z = time.time(), []
@@ -131,6 +136,9 @@ def main():
                 z += [p.mean().item() for p in out.split([len(x) for x in xs])]
         z = np.array(z)
         result[cond] = metrics(y, z)
+        if 0 < new.sum() < y.sum():
+            result[cond]["never_seen"] = {"generators": sorted(set(src[new])), **metrics(y[new | (y == 0)], z[new | (y == 0)])}
+            result[cond]["seen"] = metrics(y[~new], z[~new])
         result[cond]["per_style"] = per_style(rows, y, (z > 0) == y)
         result[cond]["per_source_acc"] = {s: float(((z > 0) == y)[src == s].mean()) for s in np.unique(src)}
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)

@@ -35,6 +35,7 @@ jobs:
         run: |
           cargo build --profile dist
           mkdir out && cp target/dist/ai-image-detector* out/ && rm -f out/*.d out/*.pdb
+          cp DINOv3-LICENSE.md out/
           if [ -f model.onnx ]; then cp model.onnx out/; fi  # not there until the model is trained
       - name: Build for Apple silicon and Intel
         if: matrix.name == 'macos'

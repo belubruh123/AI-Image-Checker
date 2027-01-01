@@ -49,7 +49,7 @@ exactly as the app does, so both give the same answer.
 ## How it works
 
 1. **Finding pictures.** Classical image processing on the screenshot, a few milliseconds per screen.
-2. **Classifying.** MobileNetV4 (8.4M parameters) on RGB plus a high-pass residual, which is where generator and
+2. **Classifying.** ViT-S/16 (21.9M parameters, started from DINOv3) on RGB plus a high-pass residual, which is where generator and
    upsampling traces are. Each picture is judged from up to five 224 px crops at its real size, not squeezed to a
    fixed size, so it works at any resolution.
 3. **Tracking.** A still picture is classified once; a video is averaged over frames.
@@ -88,7 +88,10 @@ The model is still being trained, so this repository has no `model.onnx` and no 
 but cannot classify. Scores will compare this model with OpenFake's own detector on images that were never used for
 training or tuning: generators it has never seen, pictures from Reddit, and human-made art and screenshots.
 
-## Licence of the data
+## Licences
 
 OpenFake, the main training set, is CC-BY-NC-4.0: **non-commercial use only**. A model trained on it should be treated
 the same way. To sell this, retrain it on data that allows commercial use.
+
+The network starts from Meta's DINOv3 weights, so the model is also under the [DINOv3 licence](app/DINOv3-LICENSE.md).
+Pass that file on together with the model.

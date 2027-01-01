@@ -4,7 +4,7 @@
 
 source       what
 rapidata     Rapidata's human preference sets: Flux 2 pro, Hunyuan Image 2.1, Imagen 4 ultra, Seedream 3 and older rivals
-gpt_image    GPT pictures in many styles, and GPT Image 2 posts
+gpt_image    GPT pictures in many styles (their version is not stated), and GPT Image 2 posts
 banana       Nano Banana and Nano Banana Pro
 qwen21       Qwen-Image 2.1
 niji         Midjourney's anime model
@@ -28,7 +28,7 @@ import pyarrow.parquet as pq
 from extra_real import by_key, download, store
 from hfparquet import HUB, RangeFile, list_files, session
 
-UNSEEN = {"aurora", "ernie", "flux.2-klein-9b", "frames", "gpt-image-1.5", "halfmoon", "ideogram-2", "ideogram-4", "illustrious",
+UNSEEN = {"aurora", "ernie", "flux.2-klein-9b", "frames", "halfmoon", "ideogram-2", "ideogram-4", "illustrious",
           "krea", "lightning", "lumina", "midjourney-7", "recraft", "seedream-5", "sora", "veo", "wan-2.5", "z-image"}
 RAPIDATA = {"flux-2-pro-25-11-25": "flux-2-pro", "hunyuan-image-2.1": "hunyuan-image-2.1", "imagen-4-ultra-24-7-25": "imagen-4-ultra",
             "seedream-3-24-7-25": "seedream-3", "midjourney-5.2": "midjourney-5.2", "janus-7b": "janus-7b",
