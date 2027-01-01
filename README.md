@@ -77,7 +77,7 @@ bash train_all.sh cpu      # the same steps, smaller
 ```
 
 Or on Kaggle's free GPUs, with more data: `python kaggle/push.py run STAGE` for data0 to data5 (they can run
-at the same time), then merge, teacher, student1, student2, student3, post and locked, in that order.
+at the same time), then merge, teacher, student1 to student3 (or vit1 to vit3), post and locked, in that order.
 
 Steps: clean the data, train a DINOv3 teacher with LoRA, distil it into the small network, find the images it still
 gets wrong, train on those, set the decision threshold, export, then run the locked tests once.

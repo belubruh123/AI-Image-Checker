@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Stages student1 to student3: distil the teacher (second GPU) into the small network (first GPU).
-# vit1 to vit3 and cnx1 to cnx3 do the same with networks that cost about four times as much to run.
+# vit1 to vit3 and cnx1 to cnx3 do the same with networks that cost about four times as much to run; vitfast has a
+# higher learning rate.
 # One run of 9 hours in three sessions, so a failure costs 3 hours at most and a bad run is seen early.
 source kaggle/prepare.sh
 part=${1: -1}; total=${HOURS:-9}
 case $1 in
   student?) ARGS="--arch mobilenetv4_conv_medium --batch 128 --lr 6e-4" ;;
   vit?) ARGS="--arch vit_small_patch16_dinov3.lvd1689m --batch 96 --lr 1e-4" ;;
+  vitfast?) ARGS="--arch vit_small_patch16_dinov3.lvd1689m --batch 96 --lr 3e-4" ;;
   cnx?) ARGS="--arch convnext_tiny.dinov3_lvd1689m --batch 96 --lr 1e-4" ;;
 esac
 for f in student.pt.resume student.pt.part; do

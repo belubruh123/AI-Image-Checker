@@ -328,7 +328,8 @@ def fit(args):
         val = [val[i] for i in np.random.default_rng(0).permutation(len(val))[:args.val_limit]]
     teacher = targets = None
     if args.cmd == "teacher":
-        model = Teacher(args.arch, not args.no_pretrained)
+        model = load_ckpt(args.init, "cpu", not args.no_pretrained)[0] if args.init else \
+            Teacher(args.arch, not args.no_pretrained)
     else:
         if args.teacher:
             second = "cuda:1" if torch.cuda.device_count() > 1 else dev  # a second GPU carries the teacher
@@ -533,10 +534,10 @@ def main():
         p.add_argument("--save-every", type=int, default=0, help="keep a file to continue from after an interruption")
         p.add_argument("--seed", type=int, default=0)
         p.add_argument("--no-pretrained", action="store_true")
+        p.add_argument("--init", help="start from this checkpoint of the same kind")
         if name == "student":
             p.add_argument("--teacher", help="distil from this checkpoint while training")
             p.add_argument("--targets", help="distil from the answers recorded by teach.py")
-            p.add_argument("--init", help="start from this student checkpoint (post-training)")
             p.add_argument("--hard", help="output of `mine`: sample difficult images more often")
             p.add_argument("--alpha", type=float, default=0.7)
             p.add_argument("--temp", type=float, default=2.0)

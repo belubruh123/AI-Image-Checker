@@ -27,16 +27,21 @@ HERE = Path(__file__).resolve().parent
 PREFIX = "aidet-"
 OWNER = HERE.parent.parent / "data" / "kaggle_owner"  # not in the repository
 DATA = ["data0", "data1", "data2", "data3", "data4", "data5"]
+MORE = [*DATA, "data6", "merge2"]  # the same with newer generators
 # stage: (GPU, hours at most, earlier stages whose output it needs)
 STAGES = {
     "speed": (True, 0.5, []),
     **{d: (False, 11, []) for d in DATA},
     "merge": (True, 3, DATA),
+    "data6": (False, 11, []),
+    "merge2": (False, 3, [*DATA, "data6", "merge"]),
     "teacher": (True, 8, [*DATA, "merge"]),
     **{f"{net}{k}": (True, 5, [*DATA, "merge", "teacher", *([f"{net}{k - 1}"] if k > 1 else [])])
-       for net in ("student", "vit", "cnx") for k in (1, 2, 3)},
-    "post": (True, 8, [*DATA, "merge", "teacher", "student3"]),
-    "locked": (True, 4, [*DATA, "merge", "post"]),  # once, when the model is final
+       for net in ("student", "vit", "vitfast", "cnx") for k in (1, 2, 3)},
+    "teacher2": (True, 5, [*MORE, "teacher"]),
+    "vit3": (True, 5, [*MORE, "teacher2", "vit2"]),
+    "post": (True, 8, [*MORE, "teacher2", "vit3"]),
+    "locked": (True, 4, [*MORE, "post"]),  # once, when the model is final
 }
 START = '''import base64, io, os, subprocess, sys, tarfile
 os.makedirs("/tmp/code", exist_ok=True)
@@ -65,8 +70,8 @@ def owner():
 def run(stage):
     gpu, hours, needs = STAGES[stage]
     me = owner()
-    name = stage.rstrip("0123456789")
-    script = ("student" if name in ("vit", "cnx") else name) + ".sh"
+    name = stage.rstrip("0123456789") if stage not in ("merge2", "teacher2") else stage
+    script = ("student" if name in ("vit", "vitfast", "cnx") else name) + ".sh"
     r = api.ApiSaveKernelRequest()
     if me:  # the first notebook is named by its title alone
         r.slug = f"{me}/{PREFIX}{stage}"
