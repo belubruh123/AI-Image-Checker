@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 
 /// Time from one screenshot to the next.
 const PERIOD: Duration = Duration::from_secs(1);
+/// Time to a second look after pictures moved, because the first one may have been taken mid-scroll.
+const SECOND_LOOK: Duration = Duration::from_millis(150);
 /// New or changed images classified per screenshot, so a page full of pictures cannot stall it.
 const BUDGET: usize = 6;
 
@@ -25,21 +27,47 @@ struct Scan {
     error: Option<String>,
 }
 
-/// Put back the pixels under our own boxes and tags from the previous clean screenshot.
+/// Difference next to a mark (0..255) above which the page under it has moved.
+const MOVED: u8 = 6;
+
+/// Take our own boxes and tags out of a screenshot.
 ///
 /// Linux has no way to keep a window out of screenshots, and a tag inside a picture would change
-/// where the picture seems to end. Windows and macOS hide the overlay themselves.
+/// where the picture seems to end. Windows and macOS hide the overlay themselves. The pixels come
+/// from the previous clean screenshot, or from next to the mark once the page has moved: old pixels
+/// would then leave an edge where the box was, and the box would stay there.
 fn erase_marks(rgba: &mut [u8], (w, h): (usize, usize), clean: &[u8], marks: &[Rect]) {
-    if clean.len() != rgba.len() {
-        return;
-    }
+    let at = |x: usize, y: usize| (y * w + x) * 4;
+    // A pixel next to a mark tells something only if no other mark covers it.
+    let free = |x: usize, y: usize| !marks.iter().any(|m| x.wrapping_sub(m.x) < m.w && y.wrapping_sub(m.y) < m.h);
     for m in marks {
-        let (x0, x1) = (m.x.min(w) * 4, (m.x + m.w).min(w) * 4);
-        for y in m.y..(m.y + m.h).min(h) {
-            let row = y * w * 4;
-            rgba[row + x0..row + x1].copy_from_slice(&clean[row + x0..row + x1]);
+        let (x0, x1, y0, y1) = (m.x.min(w), (m.x + m.w).min(w), m.y.min(h), (m.y + m.h).min(h));
+        // Across the short side lies what the mark covers: above and below a wide one, beside a tall one.
+        let wide = x1 - x0 >= y1 - y0;
+        let (start, end, limit) = if wide { (y0, y1, h) } else { (x0, x1, w) };
+        let sides = [start.checked_sub(1), Some(end).filter(|i| *i < limit)];
+        for along in if wide { x0..x1 } else { y0..y1 } {
+            let place = |across: usize| if wide { at(along, across) } else { at(across, along) };
+            let near = sides.map(|s| s.filter(|i| if wide { free(along, *i) } else { free(*i, along) }).map(place));
+            let same = clean.len() == rgba.len()
+                && near.iter().flatten().all(|p| (0..3).all(|c| rgba[p + c].abs_diff(clean[p + c]) <= MOVED));
+            for i in start..end {
+                // Each half from its own side, so an edge under the mark ends up in its middle.
+                let first = 2 * (i - start) < end - start;
+                let p = place(i);
+                match if first { near[0].or(near[1]) } else { near[1].or(near[0]) } {
+                    Some(from) if !same => rgba.copy_within(from..from + 4, p),
+                    _ if clean.len() == rgba.len() => rgba[p..p + 4].copy_from_slice(&clean[p..p + 4]),
+                    _ => {}
+                }
+            }
         }
     }
+}
+
+/// Whether the pictures are where they were, give or take a pixel or two.
+fn settled(old: &[Track], new: &[Track]) -> bool {
+    old.len() == new.len() && new.iter().all(|n| old.iter().any(|o| o.rect.iou(&n.rect) > 0.97))
 }
 
 type Marks = Arc<Mutex<Vec<Rect>>>;
@@ -65,6 +93,7 @@ fn scan_once(
 
 fn scan_forever(model: Classifier, scan: Arc<Mutex<Scan>>, on: Arc<AtomicBool>, marks: Marks, ctx: egui::Context) {
     let (mut tracker, mut clean) = (Tracker::default(), Vec::new());
+    let mut second_look = false;
     loop {
         if !on.load(Relaxed) {
             // Paused: drop everything seen so far and use no CPU until `Switch::toggle` wakes us.
@@ -81,13 +110,18 @@ fn scan_forever(model: Classifier, scan: Arc<Mutex<Scan>>, on: Arc<AtomicBool>, 
             Err(e) => Scan { error: Some(e.to_string()), ..Scan::default() },
         };
         // Drawing a full-screen overlay costs more than a scan that finds nothing new.
-        let old = std::mem::replace(&mut *scan.lock().unwrap_or_else(|e| e.into_inner()), next);
-        if old != *scan.lock().unwrap_or_else(|e| e.into_inner()) {
+        let mut shown = scan.lock().unwrap_or_else(|e| e.into_inner());
+        // At most one second look per period, so that endless movement does not mean endless work.
+        second_look = !second_look && !settled(&shown.tracks, &next.tracks);
+        if *shown != next {
+            *shown = next;
             ctx.request_repaint();
         }
+        drop(shown);
         // On a slow or busy computer, rest as long as the scan took instead of running non-stop.
         let took = start.elapsed();
-        std::thread::park_timeout(PERIOD.saturating_sub(took).max(took.min(PERIOD)));
+        let rest = PERIOD.saturating_sub(took).max(took.min(PERIOD));
+        std::thread::park_timeout(if second_look { SECOND_LOOK } else { rest });
     }
 }
 
@@ -316,5 +350,32 @@ mod tests {
         erase_marks(&mut shot, (20, 10), &clean, &[mark]);
         assert_eq!(shot[0], 99);
         assert_eq!(shot[1..], clean[1..]);
+    }
+
+    #[test]
+    fn marks_leave_no_edge_once_the_page_has_moved() {
+        // The page was 10 everywhere and is 200 now; a box line with a tag on it was drawn over it.
+        let (clean, now) = (vec![10u8; 40 * 30 * 4], vec![200u8; 40 * 30 * 4]);
+        let marks = [Rect { x: 5, y: 20, w: 30, h: 3 }, Rect { x: 25, y: 12, w: 10, h: 8 }, Rect { x: 5, y: 4, w: 3, h: 16 }];
+        let mut shot = now.clone();
+        for m in &marks {
+            for y in m.y..m.y + m.h {
+                shot[(y * 40 + m.x) * 4..(y * 40 + m.x + m.w) * 4].fill(99);
+            }
+        }
+        erase_marks(&mut shot, (40, 30), &clean, &marks);
+        assert!(shot == now);
+    }
+
+    #[test]
+    fn moved_pictures_get_a_second_look() {
+        let tracks = |y| {
+            let (px, r) = (vec![9; 400 * 400 * 4], [Rect { x: 10, y, w: 200, h: 200 }]);
+            let mut t = Tracker::default();
+            t.update(&Frame { rgba: &px, w: 400, h: 400 }, &r, 1, |_| Ok::<_, ()>(0.0)).unwrap().to_vec()
+        };
+        assert!(settled(&tracks(50), &tracks(51)));
+        assert!(!settled(&tracks(50), &tracks(90)));
+        assert!(!settled(&[], &tracks(50)));
     }
 }

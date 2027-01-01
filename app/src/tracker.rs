@@ -117,8 +117,10 @@ impl Tracker {
                 _ => Track { rect: *r, logit, weight: 1.0, missed: 0, look: now },
             });
         }
-        // Keep a lost region for two screenshots, so one missed detection does not flicker.
-        self.tracks.extend(old.into_iter().filter(|t| t.missed < 2).map(|t| Track { missed: t.missed + 1, ..t }));
+        // Keep a lost region for two screenshots, so one missed detection does not flicker, unless
+        // something else is there now.
+        let lost = old.into_iter().filter(|t| t.missed < 2 && regions.iter().all(|r| r.iou(&t.rect) < 0.05));
+        self.tracks.extend(lost.map(|t| Track { missed: t.missed + 1, ..t }));
         Ok(&self.tracks)
     }
 }
@@ -166,6 +168,15 @@ mod tests {
         assert_eq!(run(&mut t, 100, &[], 0.0).1.len(), 1);
         assert_eq!(run(&mut t, 100, &[], 0.0).1.len(), 1);
         assert_eq!(run(&mut t, 100, &[], 0.0).1.len(), 0);
+    }
+
+    #[test]
+    fn a_lost_region_goes_at_once_when_another_takes_its_place() {
+        let mut t = Tracker::default();
+        run(&mut t, 100, &[R], 3.0);
+        let scrolled = Rect { y: 60, h: 60, ..R };
+        let v = run(&mut t, 200, &[scrolled], 0.0).1;
+        assert_eq!(v.iter().map(|t| t.rect).collect::<Vec<_>>(), [scrolled]);
     }
 
     #[test]
