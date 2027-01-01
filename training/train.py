@@ -358,7 +358,7 @@ def fit(args):
     if getattr(args, "hard", None):
         hard = {r["path"]: r["loss"] for r in pq.read_table(args.hard).to_pylist()}
     ema = copy.deepcopy(model).eval() if args.cmd == "student" else None
-    best, start, running, first = -1.0, time.time(), [], 0
+    best, start, running, first, bad = -1.0, time.time(), [], 0, 0
     part = Path(args.out + ".part")  # renamed at the end, so an interrupted run never looks finished
     saved = Path(args.out + ".resume")
     if args.save_every and saved.exists():
@@ -424,8 +424,17 @@ def fit(args):
                                            for t in teacher(x[:n].to(second)))
                 loss = distill_loss(model, logit, feat, y, t_logit, t_feat, args.alpha, args.temp, args.beta)
             loss = loss + args.gamma * consistency_loss(logit, n)
-        if not torch.isfinite(loss):
-            raise SystemExit(f"loss became {loss.item()} at step {step}")
+        if not torch.isfinite(loss):  # 16-bit numbers can overflow once in hours; that must not end the run
+            bad += 1
+            print(f"step {step}: loss {loss.item()}, batch left out", flush=True)
+            if bad >= 20:
+                raise SystemExit("too many batches in a row without a usable loss")
+            with torch.no_grad():  # the overflow may have reached the running averages of batch norm
+                for b, e in zip(model.buffers(), ema.buffers() if ema is not None else ()):
+                    if b.is_floating_point() and not torch.isfinite(b).all():
+                        b.copy_(e)
+            continue
+        bad = 0
         opt.zero_grad(set_to_none=True)
         scaler.scale(loss).backward()
         scaler.unscale_(opt)
@@ -448,6 +457,11 @@ def fit(args):
             validate(step)
         if done >= 1:
             break
+        if time.time() - start >= args.pause_after * 3600:
+            validate(step)
+            remember(step)
+            print(f"paused after step {step}, {done:.0%} of the schedule", flush=True)
+            return
         if args.save_every and step % args.save_every == 0:
             remember(step)
     part.replace(args.out)
@@ -512,6 +526,8 @@ def main():
         p.add_argument("--val-every", type=int, default=1000)
         p.add_argument("--val-limit", type=int, default=3000)
         p.add_argument("--log-every", type=int, default=50)
+        p.add_argument("--pause-after", type=float, default=math.inf, metavar="HOURS",
+                       help="stop here and continue when started again with --save-every; counts all parts of the run")
         p.add_argument("--save-every", type=int, default=0, help="keep a file to continue from after an interruption")
         p.add_argument("--seed", type=int, default=0)
         p.add_argument("--no-pretrained", action="store_true")

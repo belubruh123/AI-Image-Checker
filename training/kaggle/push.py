@@ -32,8 +32,10 @@ STAGES = {
     **{d: (False, 11, []) for d in DATA},
     "merge": (True, 3, DATA),
     "teacher": (True, 8, [*DATA, "merge"]),
-    "student": (True, 11, [*DATA, "merge", "teacher"]),
-    "post": (True, 8, [*DATA, "merge", "teacher", "student"]),
+    "student1": (True, 5, [*DATA, "merge", "teacher"]),
+    "student2": (True, 5, [*DATA, "merge", "teacher", "student1"]),
+    "student3": (True, 5, [*DATA, "merge", "teacher", "student2"]),
+    "post": (True, 8, [*DATA, "merge", "teacher", "student3"]),
     "locked": (True, 4, [*DATA, "merge", "post"]),  # once, when the model is final
 }
 START = '''import base64, io, os, subprocess, sys, tarfile
