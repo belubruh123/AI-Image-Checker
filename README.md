@@ -80,7 +80,7 @@ Or on Kaggle's free GPUs, with more data: `python kaggle/push.py run STAGE` for 
 at the same time), then merge, teacher, student1, student2, student3, post and locked, in that order.
 
 Steps: clean the data, train a DINOv3 teacher with LoRA, distil it into the small network, find the images it still
-gets wrong, train on those, export, then run the locked tests once.
+gets wrong, train on those, set the decision threshold, export, then run the locked tests once.
 
 ## Status
 

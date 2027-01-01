@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 CKPT=${1:?usage: bash test_locked.sh CKPT OUT_FOLDER}; OUT=${2:?usage: bash test_locked.sh CKPT OUT_FOLDER}; shift 2
-for split in test reddit human; do
+for split in test reddit human edit; do
   for who in "$CKPT" openfake; do
     file=$OUT/$([ "$who" = openfake ] && echo openfake || echo ours)_$split.json
     [ -s "$file" ] && { echo "already done: $file"; continue; }

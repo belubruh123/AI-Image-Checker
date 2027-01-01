@@ -95,7 +95,8 @@ def metrics(y, z):
             "ci95": [float(v) for v in np.percentile(boot, [2.5, 97.5])],
             "ai_caught": float(pos.mean()), "real_passed": float(neg.mean()),
             "auc": float(roc_auc_score(y, z)),
-            "ai_caught_at_1pct_false_alarms": float((z[y == 1] > np.quantile(z[y == 0], 0.99)).mean())}
+            "ai_caught_at_1pct_false_alarms": float((z[y == 1] > np.quantile(z[y == 0], 0.99)).mean()) if len(neg)
+            else float("nan")}
 
 
 def main():

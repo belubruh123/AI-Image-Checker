@@ -50,5 +50,6 @@ step "$RUN/student.pt" $PY train.py student --manifest $MANIFEST --arch $STUDENT
 step "$RUN/hard.parquet" $PY train.py mine --manifest $MANIFEST --ckpt "$RUN/student.pt" --workers $WORKERS --out "$RUN/hard.parquet"
 step "$RUN/post.pt" $PY train.py student --manifest $MANIFEST --arch $STUDENT --init "$RUN/student.pt" --hard "$RUN/hard.parquet" \
   $DISTIL --alpha 0.4 --lr 5e-5 --workers $WORKERS $P_ARGS --out "$RUN/post.pt"
-step "$RUN/model.onnx" $PY train.py export --ckpt "$RUN/post.pt" --out "$RUN/model.onnx"
+step "$RUN/final.pt" $PY calibrate.py --manifest $MANIFEST --ckpt "$RUN/post.pt" --workers $WORKERS --out "$RUN/final.pt"
+step "$RUN/model.onnx" $PY train.py export --ckpt "$RUN/final.pt" --out "$RUN/model.onnx"
 echo "done: $RUN/model.onnx"

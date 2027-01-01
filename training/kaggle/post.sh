@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage post: train on the images the student still gets wrong.
+# Stage post: train on the images the student still gets wrong, then set the decision threshold.
 source kaggle/prepare.sh
 python train.py mine $M --ckpt "$(found student.pt)" --out $OUT/hard.parquet
 for try in 1 2 3; do  # after a crash, go on from the last saved state
@@ -8,3 +8,4 @@ for try in 1 2 3; do  # after a crash, go on from the last saved state
     --save-every "${SAVE:-1000}" --out $OUT/post.pt && break
   echo "== try $try failed"; [ "$try" -lt 3 ]; sleep 60  # a refused download may work a minute later
 done
+python calibrate.py $M --limit 2500 --ckpt $OUT/post.pt --out $OUT/final.pt
