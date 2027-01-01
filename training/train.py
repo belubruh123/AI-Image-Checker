@@ -10,6 +10,7 @@
 """
 import argparse
 import copy
+import hashlib
 import json
 import math
 import time
@@ -364,6 +365,7 @@ def fit(args):
     best, start, running, first, bad = -1.0, time.time(), [], 0, 0
     part = Path(args.out + ".part")  # renamed at the end, so an interrupted run never looks finished
     saved = Path(args.out + ".resume")
+    judged_on = hashlib.sha256("\n".join(r["path"] for r in val).encode()).hexdigest()
     if args.save_every and saved.exists():
         was = torch.load(saved, map_location=dev, weights_only=True)
         model.load_state_dict(was["model"])
@@ -371,8 +373,10 @@ def fit(args):
         scaler.load_state_dict(was["scaler"])
         if ema is not None:
             ema.load_state_dict(was["ema"])
-        best, first, start = was["best"], was["step"], start - was["spent"]
-        print(f"continuing after step {first}", flush=True)
+        first, start = was["step"], start - was["spent"]
+        if was.get("judged_on") == judged_on:  # scores on other validation images do not compare
+            best = was["best"]
+        print(f"continuing after step {first}, best so far {best:.4f}", flush=True)
         if first >= args.steps:
             raise SystemExit(f"{saved} is already at the last step")
     # A continued run draws other images than the ones it has already seen.
@@ -383,7 +387,7 @@ def fit(args):
     def remember(step):
         new = Path(f"{saved}.tmp")
         torch.save({"model": model.state_dict(), "ema": ema.state_dict() if ema is not None else None,
-                    "opt": opt.state_dict(), "scaler": scaler.state_dict(), "best": best, "step": step,
+                    "opt": opt.state_dict(), "scaler": scaler.state_dict(), "best": best, "step": step, "judged_on": judged_on,
                     "spent": time.time() - start}, new)
         new.replace(saved)
 

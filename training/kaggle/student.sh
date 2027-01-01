@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stages student1 to student3: distil the teacher (second GPU) into the small network (first GPU).
-# vit1 to vit3 and cnx1 to cnx3 do the same with networks that cost about four times as much to run; vitfast has a
-# higher learning rate.
+# vit1 to vit3 and cnx1 to cnx3 do the same with networks that cost about four times as much to run; vitfast, with
+# a higher learning rate, learned more slowly than vit.
 # One run of 9 hours in three sessions, so a failure costs 3 hours at most and a bad run is seen early.
 source kaggle/prepare.sh
 part=${1: -1}; total=${HOURS:-9}
