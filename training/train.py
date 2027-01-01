@@ -337,10 +337,12 @@ def fit(args):
             targets = Targets(args.targets)
             print(f"recorded teacher answers for {sum(r['path'] in targets.at for r in rows)} of {len(rows)} images")
         dim = (teacher or targets).dim if teacher or targets else 0
-        model = Student(args.arch, not args.no_pretrained and not args.init, dim)
-        if args.init:
-            state = torch.load(args.init, map_location="cpu", weights_only=True)["state"]
-            left = model.load_state_dict(state, strict=False)
+        was = torch.load(args.init, map_location="cpu", weights_only=True) if args.init else None
+        if was:
+            args.arch = was["arch"]
+        model = Student(args.arch, not args.no_pretrained and not was, dim)
+        if was:
+            left = model.load_state_dict(was["state"], strict=False)
             if left.unexpected_keys or any(not k.startswith("proj.") for k in left.missing_keys):
                 raise SystemExit(f"{args.init} does not fit {args.arch}")
     model.to(dev)

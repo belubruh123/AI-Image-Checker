@@ -1,4 +1,4 @@
-"""Teacher (LoRA-tuned ViT) and student (small CNN on RGB + high-pass residual).
+"""Teacher (LoRA-tuned ViT) and student (small network on RGB + high-pass residual).
 
 Both take RGB in 0..1, so normalisation ships inside the exported model.
 """
@@ -55,6 +55,13 @@ class Student(nn.Module):
         self.pre = ResidualInput()
         self.net = backbone(arch, pretrained, in_chans=6)
         self.net.eval()
+        if pretrained and "dinov3" in arch:
+            # timm spreads the pretrained RGB filters over all six channels. These networks are tuned gently,
+            # so they start from exactly what they know about RGB, and learn the residual from zero.
+            first = next(m for m in self.net.modules() if isinstance(m, nn.Conv2d))
+            with torch.no_grad():
+                first.weight[:, :3] *= 2
+                first.weight[:, 3:] = 0
         with torch.no_grad():
             dim = self.net(torch.zeros(1, 6, 224, 224)).shape[1]
         self.drop = nn.Dropout(drop)

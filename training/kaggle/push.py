@@ -4,7 +4,8 @@
     export KAGGLE_API_TOKEN=...            a token from https://www.kaggle.com/settings
     python push.py run speed               start a stage (see STAGES)
     python push.py status speed
-    python push.py log speed               the output so far
+    python push.py live speed              the output so far
+    python push.py log speed               the output of a finished stage
     python push.py fetch speed FOLDER      download what the stage saved
     python push.py queue data0 data1 ...   run stages one after another; stops at the first that fails
     python push.py after data0 data1 merge wait for stages that are running, then run the last one
@@ -32,9 +33,8 @@ STAGES = {
     **{d: (False, 11, []) for d in DATA},
     "merge": (True, 3, DATA),
     "teacher": (True, 8, [*DATA, "merge"]),
-    "student1": (True, 5, [*DATA, "merge", "teacher"]),
-    "student2": (True, 5, [*DATA, "merge", "teacher", "student1"]),
-    "student3": (True, 5, [*DATA, "merge", "teacher", "student2"]),
+    **{f"{net}{k}": (True, 5, [*DATA, "merge", "teacher", *([f"{net}{k - 1}"] if k > 1 else [])])
+       for net in ("student", "vit", "cnx") for k in (1, 2, 3)},
     "post": (True, 8, [*DATA, "merge", "teacher", "student3"]),
     "locked": (True, 4, [*DATA, "merge", "post"]),  # once, when the model is final
 }
@@ -65,7 +65,8 @@ def owner():
 def run(stage):
     gpu, hours, needs = STAGES[stage]
     me = owner()
-    script = stage.rstrip("0123456789") + ".sh"
+    name = stage.rstrip("0123456789")
+    script = ("student" if name in ("vit", "cnx") else name) + ".sh"
     r = api.ApiSaveKernelRequest()
     if me:  # the first notebook is named by its title alone
         r.slug = f"{me}/{PREFIX}{stage}"
@@ -142,6 +143,20 @@ def outputs(stage):
         request.page_token = page.next_page_token
 
 
+def live(stage, quiet=20):
+    """The log of a stage that is still running. Kaggle repeats it from the start, then waits for more."""
+    request, text = about(api.ApiGetKernelSessionLogsStreamRequest(), stage), []
+    answer = kernels().get_kernel_session_logs_stream(request)
+    answer.raw._fp.fp.raw._sock.settimeout(quiet)
+    try:
+        for line in answer.iter_lines():
+            if line.startswith(b"data: {"):
+                text.append(json.loads(line[6:])["data"])
+    except requests.RequestException:  # nothing new for a while
+        pass
+    print("".join(text))
+
+
 def log(stage):
     text = outputs(stage)[1]
     try:
@@ -166,7 +181,7 @@ def fetch(stage, folder):
 
 if __name__ == "__main__":
     command, *rest = sys.argv[1:] or ["help"]
-    todo = {"run": run, "status": status, "log": log, "fetch": fetch, "queue": queue, "after": after}.get(command)
+    todo = {"run": run, "status": status, "log": log, "live": live, "fetch": fetch, "queue": queue, "after": after}.get(command)
     if todo is None or not rest or rest[0] not in STAGES:
         raise SystemExit(__doc__ + "\nstages: " + ", ".join(STAGES))
     todo(*rest)
