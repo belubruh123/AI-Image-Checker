@@ -5,7 +5,7 @@ mod overlay;
 mod regions;
 mod tracker;
 
-use classifier::{probability, Classifier};
+use classifier::{probability, Classifier, Look};
 use regions::{find, Frame, Rect};
 use std::error::Error;
 use std::path::PathBuf;
@@ -26,7 +26,6 @@ pub const HOTKEY: &str = "CmdOrCtrl+Shift+D";
 
 /// Smallest side, in pixels, of a region worth classifying.
 pub const MIN_SIDE: usize = 128;
-pub const CROPS: usize = 5;
 
 fn load_model(path: Option<PathBuf>) -> Result<Classifier, Box<dyn Error>> {
     let path = match path {
@@ -86,7 +85,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let c = load_model(model)?;
             for path in files {
                 let (rgba, w, h) = open(path)?;
-                let logit = c.logit(&Frame { rgba: &rgba, w, h }, &Rect { x: 0, y: 0, w, h }, CROPS)?;
+                let (logit, _) = c.logit(&Frame { rgba: &rgba, w, h }, &Rect { x: 0, y: 0, w, h }, Look::All)?;
                 println!("{{\"file\":{path:?},\"p_ai\":{:.4}}}", probability(logit));
             }
         }
@@ -95,7 +94,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let (rgba, w, h) = if files.is_empty() { primary_screen()? } else { open(&files[0])? };
             let f = Frame { rgba: &rgba, w, h };
             for r in find(&f, MIN_SIDE) {
-                show(&r, Some(probability(c.logit(&f, &r, CROPS)?)));
+                show(&r, Some(probability(c.logit(&f, &r, Look::All)?.0)));
             }
         }
         (Some("--regions"), [path]) => {
@@ -110,8 +109,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             let ms = median_ms(30, || Ok(drop(find(&f, MIN_SIDE))))?;
             println!("find images in {w}x{h}: {ms:.1} ms, {} found", found.len());
             let r = found.first().copied().unwrap_or(Rect { x: 0, y: 0, w, h });
-            for crops in [1, 3, CROPS] {
-                let ms = median_ms(20, || { c.logit(&f, &r, crops)?; Ok(()) })?;
+            for look in [Look::One(0), Look::Few, Look::All] {
+                let crops = c.logit(&f, &r, look)?.1;
+                let ms = median_ms(20, || c.logit(&f, &r, look).map(|_| ()).map_err(Into::into))?;
                 println!("classify {}x{} with {crops} crop(s): {ms:.1} ms", r.w, r.h);
             }
         }

@@ -1,9 +1,9 @@
 //! The live scanner: a small control window, and a click-through overlay that draws the results.
 
-use crate::classifier::Classifier;
+use crate::classifier::{Classifier, Look};
 use crate::regions::{find, Frame, Rect};
 use crate::tracker::{Track, Tracker, Verdict};
-use crate::{primary_screen, CROPS, MIN_SIDE};
+use crate::{primary_screen, MIN_SIDE};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, StrokeKind, ViewportBuilder, ViewportCommand, ViewportId};
 use global_hotkey::hotkey::{HotKey, Modifiers};
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 const PERIOD: Duration = Duration::from_secs(1);
 /// Time to a second look after pictures moved, because the first one may have been taken mid-scroll.
 const SECOND_LOOK: Duration = Duration::from_millis(150);
-/// New or changed images classified per screenshot, so a page full of pictures cannot stall it.
-const BUDGET: usize = 6;
+/// Crops classified per screenshot, so a page full of pictures cannot stall it: four new pictures, or more videos.
+const BUDGET: usize = 12;
 
 #[derive(Default, PartialEq)]
 struct Scan {
@@ -85,7 +85,10 @@ fn scan_once(
     }
     let f = Frame { rgba: &rgba, w, h };
     let regions = find(&f, MIN_SIDE);
-    let tracks = tracker.update(&f, &regions, BUDGET, |r| model.logit(&f, r, CROPS))?;
+    let tracks = tracker.update(&f, &regions, BUDGET, |r, looks| {
+        // Video is judged again every second, so each time one more crop is enough.
+        model.logit(&f, r, if looks == 0 { Look::Few } else { Look::One(looks) })
+    })?;
     let mut tracks = tracks.to_vec();
     tracks.sort_by_key(|t| (t.rect.y, t.rect.x)); // a fixed order, so equal results compare equal
     Ok((tracks, (w, h)))
@@ -293,6 +296,9 @@ impl eframe::App for App {
 }
 
 pub fn run(model: Classifier, hotkey: HotKey) -> Result<(), Box<dyn Error>> {
+    // Half of the processor at most, so that games and videos keep running smoothly next to it.
+    let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+    rayon::ThreadPoolBuilder::new().num_threads((cores / 2).max(2)).build_global()?;
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
@@ -372,7 +378,7 @@ mod tests {
         let tracks = |y| {
             let (px, r) = (vec![9; 400 * 400 * 4], [Rect { x: 10, y, w: 200, h: 200 }]);
             let mut t = Tracker::default();
-            t.update(&Frame { rgba: &px, w: 400, h: 400 }, &r, 1, |_| Ok::<_, ()>(0.0)).unwrap().to_vec()
+            t.update(&Frame { rgba: &px, w: 400, h: 400 }, &r, 1, |_, _| Ok::<_, ()>((0.0, 1))).unwrap().to_vec()
         };
         assert!(settled(&tracks(50), &tracks(51)));
         assert!(!settled(&tracks(50), &tracks(90)));

@@ -14,13 +14,36 @@ pub struct Classifier {
     plan: Arc<TypedRunnableModel>,
 }
 
+/// How much of a picture to look at. Fewer crops cost less; on 480 development images the verdict from
+/// `Few` was the one from `All` for 97%.
+#[derive(Clone, Copy, Debug)]
+pub enum Look {
+    /// Up to five crops: the centre and the corners, or an even row along a narrow picture.
+    All,
+    /// Up to three of them.
+    Few,
+    /// A single one, another for each number.
+    One(usize),
+}
+
+impl Look {
+    fn pick<T: Copy>(self, all: &[T]) -> Vec<T> {
+        match self {
+            Look::All => all.to_vec(),
+            Look::Few if all.len() > 3 => vec![all[0], all[all.len() / 4], all[all.len() - 1]],
+            Look::Few => all.to_vec(),
+            Look::One(i) => vec![all[i % all.len()]],
+        }
+    }
+}
+
 /// Crop corners covering an h x w picture. Mirrors `crop_grid` in training/train.py.
-fn crop_grid(h: usize, w: usize, most: usize) -> Vec<(usize, usize)> {
+fn crop_grid(h: usize, w: usize) -> Vec<(usize, usize)> {
     let (my, mx) = (h - SIZE, w - SIZE);
-    if most >= 5 && h.min(w) * 2 >= SIZE * 3 {
+    if h.min(w) * 2 >= SIZE * 3 {
         return vec![(my / 2, mx / 2), (0, 0), (0, mx), (my, 0), (my, mx)];
     }
-    let n = ((h.max(w) as f32 / SIZE as f32).round() as usize).clamp(1, most.max(1));
+    let n = ((h.max(w) as f32 / SIZE as f32).round() as usize).clamp(1, 5);
     (0..n)
         .map(|i| {
             let a = if n > 1 { i as f32 / (n - 1) as f32 } else { 0.5 };
@@ -58,8 +81,8 @@ impl Classifier {
         Ok(out[0].to_plain_array_view::<f32>()?.iter().copied().next().unwrap_or(0.5))
     }
 
-    /// Mean logit over up to `most` crops. Positive means AI-generated.
-    pub fn logit(&self, f: &Frame, r: &Rect, most: usize) -> TractResult<f32> {
+    /// Mean logit over the crops of `look`, and their number. Positive means AI-generated.
+    pub fn logit(&self, f: &Frame, r: &Rect, look: Look) -> TractResult<(f32, usize)> {
         let mut rgb = rgb_region(f, r);
         let (mut w, mut h) = (r.w, r.h);
         let scale = (SIZE as f32 / w.min(h) as f32).max((MAX_SHORT as f32 / w.min(h) as f32).min(1.0));
@@ -73,14 +96,15 @@ impl Classifier {
             Resizer::new().resize(&src, &mut dst, &options)?;
             (rgb, w, h) = (dst.into_vec(), nw, nh);
         }
-        let logits = crop_grid(h, w, most)
+        let logits = look
+            .pick(&crop_grid(h, w))
             .into_par_iter()
             .map(|(y, x)| {
                 let p = self.crop_probability(&rgb, w, y, x)?.clamp(1e-4, 1.0 - 1e-4);
                 Ok((p / (1.0 - p)).ln())
             })
             .collect::<TractResult<Vec<f32>>>()?;
-        Ok(logits.iter().sum::<f32>() / logits.len() as f32)
+        Ok((logits.iter().sum::<f32>() / logits.len() as f32, logits.len()))
     }
 }
 
@@ -94,15 +118,20 @@ mod tests {
 
     #[test]
     fn grid_matches_training() {
-        assert_eq!(crop_grid(224, 224, 5), [(0, 0)]);
-        assert_eq!(crop_grid(224, 448, 5), [(0, 0), (0, 224)]);
-        assert_eq!(crop_grid(300, 224, 5), [(38, 0)]);
-        assert_eq!(crop_grid(400, 600, 5), [(88, 188), (0, 0), (0, 376), (176, 0), (176, 376)]);
+        assert_eq!(crop_grid(224, 224), [(0, 0)]);
+        assert_eq!(crop_grid(224, 448), [(0, 0), (0, 224)]);
+        assert_eq!(crop_grid(300, 224), [(38, 0)]);
+        assert_eq!(crop_grid(224, 2000).len(), 5);
+        assert_eq!(crop_grid(400, 600), [(88, 188), (0, 0), (0, 376), (176, 0), (176, 376)]);
     }
 
     #[test]
-    fn grid_respects_the_budget() {
-        assert_eq!(crop_grid(768, 1365, 1).len(), 1);
-        assert!(crop_grid(224, 2000, 3).len() <= 3);
+    fn a_quick_look_takes_the_centre_and_two_opposite_corners() {
+        let all = crop_grid(400, 600);
+        assert_eq!(Look::Few.pick(&all), [(88, 188), (0, 0), (176, 376)]);
+        assert_eq!(Look::Few.pick(&crop_grid(224, 448)), [(0, 0), (0, 224)]);
+        let turns: Vec<_> = (0..5).flat_map(|i| Look::One(i).pick(&all)).collect();
+        assert_eq!(turns, all);
+        assert_eq!(Look::One(7).pick(&crop_grid(224, 224)), [(0, 0)]);
     }
 }

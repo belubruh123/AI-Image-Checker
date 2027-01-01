@@ -52,7 +52,8 @@ exactly as the app does, so both give the same answer.
 2. **Classifying.** ViT-S/16 (21.9M parameters, started from DINOv3) on RGB plus a high-pass residual, which is where generator and
    upsampling traces are. Each picture is judged from up to five 224 px crops at its real size, not squeezed to a
    fixed size, so it works at any resolution.
-3. **Tracking.** A still picture is classified once; a video is averaged over frames.
+3. **Tracking.** While scanning live, a new picture gets three crops and is then left alone until it changes. A video
+   gets one more crop each second, each time from another place, and the results are averaged.
 
 Training is built so that the network cannot use shortcuts:
 
