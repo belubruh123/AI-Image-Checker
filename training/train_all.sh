@@ -19,8 +19,8 @@ case $PROFILE in
   gpu) TEACHER=vit_large_patch16_dinov3.lvd1689m; T_ARGS="--steps 8000 --batch 32 --val-every 1000"
        S_ARGS="--steps 40000 --batch 64 --val-every 2000 --lr 4e-4"
        P_ARGS="--steps 10000 --batch 64 --val-every 1000"; WORKERS=$(nproc); DISTIL="--teacher $RUN/teacher.pt" ;;
-  cpu) S_ARGS="--steps 6000 --batch 24 --val-every 1000 --val-limit 900 --lr 1.5e-4 --beta 1.0 --log-every 50"
-       P_ARGS="--steps 1500 --batch 24 --val-every 500 --val-limit 900 --log-every 50"
+  cpu) S_ARGS="--steps 6000 --batch 24 --val-every 1000 --val-limit 900 --lr 1.5e-4 --beta 1.0 --log-every 50 --save-every 200"
+       P_ARGS="--steps 1500 --batch 24 --val-every 500 --val-limit 900 --log-every 50 --save-every 200"
        WORKERS=2; DISTIL="--targets $DATA/targets" ;;
   *) echo "unknown profile: $PROFILE"; exit 1 ;;
 esac

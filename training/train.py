@@ -357,11 +357,32 @@ def fit(args):
     hard = None
     if getattr(args, "hard", None):
         hard = {r["path"]: r["loss"] for r in pq.read_table(args.hard).to_pylist()}
-    dl = DataLoader(Images(rows, max_short, targets=targets), args.batch, num_workers=args.workers, drop_last=True,
-                    sampler=ScaleSampler(rows, args.steps * args.batch, hard, args.seed), pin_memory=dev == "cuda")
     ema = copy.deepcopy(model).eval() if args.cmd == "student" else None
-    best, start, running = -1.0, time.time(), []
+    best, start, running, first = -1.0, time.time(), [], 0
     part = Path(args.out + ".part")  # renamed at the end, so an interrupted run never looks finished
+    saved = Path(args.out + ".resume")
+    if args.save_every and saved.exists():
+        was = torch.load(saved, map_location=dev, weights_only=True)
+        model.load_state_dict(was["model"])
+        opt.load_state_dict(was["opt"])
+        scaler.load_state_dict(was["scaler"])
+        if ema is not None:
+            ema.load_state_dict(was["ema"])
+        best, first, start = was["best"], was["step"], start - was["spent"]
+        print(f"continuing after step {first}", flush=True)
+        if first >= args.steps:
+            raise SystemExit(f"{saved} is already at the last step")
+    # A continued run draws other images than the ones it has already seen.
+    dl = DataLoader(Images(rows, max_short, targets=targets), args.batch, num_workers=args.workers, drop_last=True,
+                    sampler=ScaleSampler(rows, (args.steps - first) * args.batch, hard, args.seed + first),
+                    pin_memory=dev == "cuda")
+
+    def remember(step):
+        new = Path(f"{saved}.tmp")
+        torch.save({"model": model.state_dict(), "ema": ema.state_dict() if ema is not None else None,
+                    "opt": opt.state_dict(), "scaler": scaler.state_dict(), "best": best, "step": step,
+                    "spent": time.time() - start}, new)
+        new.replace(saved)
 
     def validate(step):
         nonlocal best
@@ -379,7 +400,7 @@ def fit(args):
             save_ckpt(target, args, part, temperature=fit_temperature(y, logits),
                       max_short=LARGE, step=step, score=score)
 
-    for step, (x, y, *taught) in enumerate(dl, 1):
+    for step, (x, y, *taught) in enumerate(dl, first + 1):
         # With --hours the schedule follows the clock, so the run always ends properly within a session.
         done = max(step / args.steps, (time.time() - start) / 3600 / args.hours)
         for group in opt.param_groups:
@@ -427,7 +448,10 @@ def fit(args):
             validate(step)
         if done >= 1:
             break
+        if args.save_every and step % args.save_every == 0:
+            remember(step)
     part.replace(args.out)
+    saved.unlink(missing_ok=True)
     print(f"best mean val AUC {best:.4f}, saved {args.out}")
 
 
@@ -488,6 +512,7 @@ def main():
         p.add_argument("--val-every", type=int, default=1000)
         p.add_argument("--val-limit", type=int, default=3000)
         p.add_argument("--log-every", type=int, default=50)
+        p.add_argument("--save-every", type=int, default=0, help="keep a file to continue from after an interruption")
         p.add_argument("--seed", type=int, default=0)
         p.add_argument("--no-pretrained", action="store_true")
         if name == "student":
