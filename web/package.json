@@ -1,0 +1,7 @@
+{
+  "name": "ai-image-checker-web",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "bash build.sh" },
+  "dependencies": { "onnxruntime-web": "1.31.1" }
+}

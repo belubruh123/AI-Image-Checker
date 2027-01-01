@@ -17,7 +17,7 @@ from sklearn.metrics import roc_auc_score
 from torch.utils.data import DataLoader, Dataset
 
 import augment
-from train import SIZE, crop_grid, device_setup, load_ckpt, load_rows, read_rgb
+from train import SIZE, crop_grid, device_setup, load_ckpt, load_rows, per_style, read_rgb
 
 CONDITIONS = ("screen", "web", *augment.EDITS, "recapture")
 DISPLAY_SHORT = 768  # short side of a large image on a laptop screen
@@ -130,6 +130,7 @@ def main():
                 z += [p.mean().item() for p in out.split([len(x) for x in xs])]
         z = np.array(z)
         result[cond] = metrics(y, z)
+        result[cond]["per_style"] = per_style(rows, y, (z > 0) == y)
         result[cond]["per_source_acc"] = {s: float(((z > 0) == y)[src == s].mean()) for s in np.unique(src)}
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text(json.dumps(result, indent=2))

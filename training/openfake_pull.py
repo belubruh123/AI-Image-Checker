@@ -34,6 +34,7 @@ QUOTA = {
 }
 COMPACT = (1024, 95)  # size cap and JPEG quality of training pictures with --compact, the same for both classes
 SKIP = {"tiny-random-sana"}  # randomly initialised model, outputs noise
+UNDATED = {"pexels"}  # real photos without a date, which could hide AI pictures
 
 
 class Thrift:
@@ -190,6 +191,8 @@ def main():
     args = ap.parse_args()
     rng, out = random.Random(0), Path(args.out)
     picked = part_of(choose(pq.read_table(args.index).to_pylist(), rng, args.more, args.more_real), args.shard)
+
+    picked = [r for r in picked if r["model"] not in UNDATED]
 
     def target(r):
         name = f"{Path(r['path']).stem}-{r['group']}-{r['row']}.jpg"

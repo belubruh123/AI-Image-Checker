@@ -179,27 +179,46 @@ class Images(Dataset):
 
 
 class ScaleSampler(Sampler):
-    """Draws (image, display size) pairs so that the size says nothing about the label.
+    """Draws (image, display size) pairs so that neither the size nor the style says anything about the label.
 
-    The size comes first, then real or AI with equal odds, then a source, then an image that is at
-    least that large. Images are never enlarged, so small ones only appear at small sizes. Sources
-    are drawn by the square root of their size: no source dominates, and none is repeated endlessly.
-    `hard` maps a path to its loss and favours difficult images inside each source, without
-    changing the balance between sources or classes.
+    The size comes first, then a style, then real or AI with equal odds, then a source, then an image
+    that is at least that large. Images are never enlarged, so small ones only appear at small sizes.
+    A style is drawn by the square root of how many images its rarer class has, and never when one
+    class lacks it. Sources are drawn by the square root of their size: no source dominates, and none
+    is repeated endlessly. `hard` maps a path to its loss and favours difficult images inside each
+    source, without changing the balance between sources, styles or classes.
     """
 
-    def __init__(self, rows, n, hard=None, seed=0, smallest=int(SIZE * 1.1), largest=1024, enough=20):
-        self.n, self.seed, self.range = n, seed, (np.log(smallest), np.log(largest))
+    def __init__(self, rows, n, hard=None, seed=0, smallest=int(SIZE * 1.1), largest=1024, enough=20, bins=48):
+        self.n, self.seed, self.range, self.bins = n, seed, (np.log(smallest), np.log(largest)), bins
         by = {}
         for i, r in enumerate(rows):
             # Clipped, so a few mislabelled images cannot take over the training.
             weight = 0.2 + min(hard.get(r["path"], 0.0), 2.0) if hard else 1.0
-            by.setdefault((r["label"], r["source"]), []).append((-min(r["w"], r["h"]), i, weight))
-        self.sources = {0: [], 1: []}
-        for (label, _), items in sorted(by.items()):
+            by.setdefault((r.get("style", ""), r["label"], r["source"]), []).append((-min(r["w"], r["h"]), i, weight))
+        sources = []
+        for (style, label, _), items in sorted(by.items()):
             short, index, weight = zip(*sorted(items))  # largest first
-            self.sources[label].append((np.array(short), np.array(index), np.cumsum(weight)))
-        self.enough = enough
+            sources.append((style, label, np.array(short), np.array(index), np.cumsum(weight)))
+        self.table = [self.at_size(sources, np.exp(np.interp(b + 1, (0, bins), self.range)), enough) for b in range(bins)]
+        if not any(t[0] for t in self.table):
+            raise SystemExit("no style has enough real and AI images")
+
+    @staticmethod
+    def at_size(sources, size, enough):
+        """The styles that both classes have at this size, as (cumulative odds, {label: (odds, sources)})."""
+        cells = {}
+        for style, label, short, index, weight in sources:
+            k = int(np.searchsorted(short, -size, side="right"))
+            if k >= min(enough, len(short)):
+                cells.setdefault(style, {0: [], 1: []})[label].append((k, index, weight))
+        styles, odds = [], []
+        for style, cell in cells.items():
+            least = min(sum(k for k, _, _ in cell[lab]) for lab in (0, 1))
+            if least >= enough:
+                styles.append({lab: (np.cumsum([k ** 0.5 for k, _, _ in cell[lab]]), cell[lab]) for lab in (0, 1)})
+                odds.append(least ** 0.5)
+        return styles, np.cumsum(odds)
 
     def __len__(self):
         return self.n
@@ -208,15 +227,15 @@ class ScaleSampler(Sampler):
         r = np.random.default_rng(self.seed)
         left = self.n
         while left:
-            size = np.exp(r.uniform(*self.range))
-            usable = [(s, k) for s in self.sources[r.integers(2)]
-                      if (k := np.searchsorted(s[0], -size, side="right")) >= min(self.enough, len(s[0]))]
-            if not usable:
+            at = r.uniform(0, self.bins)
+            styles, odds = self.table[int(at)]
+            if not styles:
                 continue
-            share = np.cumsum([k ** 0.5 for _, k in usable])
-            (_, index, cumulative), k = usable[np.searchsorted(share, r.uniform(0, share[-1]), side="right")]
-            at = np.searchsorted(cumulative[:k], r.uniform(0, cumulative[k - 1]), side="right")
-            yield int(index[min(at, k - 1)]), float(size)
+            style = styles[np.searchsorted(odds, r.uniform(0, odds[-1]), side="right")]
+            share, sources = style[int(r.integers(2))]
+            k, index, cumulative = sources[np.searchsorted(share, r.uniform(0, share[-1]), side="right")]
+            pick = np.searchsorted(cumulative[:k], r.uniform(0, cumulative[k - 1]), side="right")
+            yield int(index[min(pick, k - 1)]), float(np.exp(np.interp(at, (0, self.bins), self.range)))
             left -= 1
 
 
@@ -260,6 +279,14 @@ def balanced_accuracy(y, logit, threshold=0.0):
     return ((logit[y == 1] > threshold).mean() + (logit[y == 0] <= threshold).mean()) / 2
 
 
+def per_style(rows, y, hit):
+    """Accuracy on real and on AI pictures of each style, where there are enough to tell."""
+    style = np.array([r.get("style", "") for r in rows])
+    cells = {s: [hit[(style == s) & (y == lab)] for lab in (0, 1)] for s in np.unique(style) if s}
+    return {str(s): {"real_passed": float(a.mean()), "ai_caught": float(b.mean()), "n": [len(a), len(b)]}
+            for s, (a, b) in cells.items() if min(len(a), len(b)) >= 10}
+
+
 def report(model, rows, max_short, dev, amp, workers, temperature=1.0, conditions=CONDITIONS):
     """Metrics per condition, plus all labels and logits for calibration."""
     result, labels, logits = {}, [], []
@@ -280,6 +307,7 @@ def report(model, rows, max_short, dev, amp, workers, temperature=1.0, condition
                   for b in np.unique(bins))
         result[cond] = {"auc": float(roc_auc_score(y, z)), "bal_acc": float(balanced_accuracy(y, z)),
                         "ece": float(ece),
+                        "per_style": per_style(use, y, hit),
                         "per_source_acc": {s: float(hit[src == s].mean()) for s in np.unique(src)}}
     return result, np.concatenate(labels), np.concatenate(logits)
 
@@ -343,6 +371,9 @@ def fit(args):
         score = float(np.mean([res[c]["auc"] for c in CONDITIONS]))
         line = " | ".join(f"{c} auc {res[c]['auc']:.3f} acc {res[c]['bal_acc']:.3f}" for c in CONDITIONS)
         print(f"[val {step}] {line}", flush=True)
+        styles = res["web"]["per_style"].items()
+        print("    web, real passed / AI caught: " +
+              ", ".join(f"{s} {v['real_passed']:.2f}/{v['ai_caught']:.2f}" for s, v in styles), flush=True)
         if score > best:
             best = score
             save_ckpt(target, args, part, temperature=fit_temperature(y, logits),

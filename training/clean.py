@@ -30,7 +30,7 @@ EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 MIN_SHORT = 256
 BLANK_STD = 6.0
 THUMB_DIFF = 6.0
-LOCKED = ("test", "reddit", "human", "dev_ood")
+LOCKED = ("test", "reddit", "human", "edit", "dev_ood")
 POPCOUNT = np.array([bin(i).count("1") for i in range(256)], np.uint8)
 
 
@@ -141,6 +141,7 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--pack", type=Path, help="pack the pictures into this file, without looking for duplicates yet")
     ap.add_argument("--merge", nargs="+", default=[], help="tables written by --pack")
+    ap.add_argument("--drop", nargs="+", default=[], help="sources to leave out")
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args()
     jobs = []
@@ -168,7 +169,7 @@ def main():
     else:
         recs = clean(jobs, args.workers)
     kept = [{k: v for k, v in r.items() if k not in ("phash", "thumb", "reason")}
-            for r in recs if not r["reason"]]
+            for r in recs if not r["reason"] and r["source"] not in args.drop]
     pq.write_table(pa.Table.from_pylist(kept), args.out)
     print(f"scanned {len(recs)}, kept {len(kept)}")
     print("dropped:", dict(Counter(r["reason"] for r in recs if r["reason"])))

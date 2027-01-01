@@ -5,3 +5,5 @@ training/.venv/
 training/weights/
 app/target/
 __pycache__/
+web/node_modules/
+web/dist/

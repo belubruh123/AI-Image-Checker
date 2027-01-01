@@ -7,6 +7,7 @@
     python push.py log speed               the output so far
     python push.py fetch speed FOLDER      download what the stage saved
     python push.py queue data0 data1 ...   run stages one after another; stops at the first that fails
+    python push.py after data0 data1 merge wait for stages that are running, then run the last one
 """
 import base64
 import io
@@ -24,17 +25,16 @@ from kagglesdk.kernels.types import kernels_api_service as api
 HERE = Path(__file__).resolve().parent
 PREFIX = "aidet-"
 OWNER = HERE.parent.parent / "data" / "kaggle_owner"  # not in the repository
+DATA = ["data0", "data1", "data2", "data3", "data4", "data5"]
 # stage: (GPU, hours at most, earlier stages whose output it needs)
 STAGES = {
     "speed": (True, 0.5, []),
-    "data0": (False, 11, []),
-    "data1": (False, 11, []),
-    "data2": (False, 11, []),
-    "merge": (False, 3, ["data0", "data1", "data2"]),
-    "teacher": (True, 8, ["data0", "data1", "data2", "merge"]),
-    "student": (True, 11, ["data0", "data1", "data2", "merge", "teacher"]),
-    "post": (True, 8, ["data0", "data1", "data2", "merge", "teacher", "student"]),
-    "locked": (True, 4, ["data0", "data1", "data2", "merge", "post"]),  # once, when the model is final
+    **{d: (False, 11, []) for d in DATA},
+    "merge": (True, 3, DATA),
+    "teacher": (True, 8, [*DATA, "merge"]),
+    "student": (True, 11, [*DATA, "merge", "teacher"]),
+    "post": (True, 8, [*DATA, "merge", "teacher", "student"]),
+    "locked": (True, 4, [*DATA, "merge", "post"]),  # once, when the model is final
 }
 START = '''import base64, io, os, subprocess, sys, tarfile
 os.makedirs("/tmp/code", exist_ok=True)
@@ -107,16 +107,27 @@ def patiently(action, *args, minutes=30):
             time.sleep(60)
 
 
+def wait(stage):
+    start, now = time.time(), "QUEUED"
+    while now in ("QUEUED", "RUNNING", "NEW_SCRIPT"):
+        time.sleep(60)
+        now, why = patiently(state, stage)
+    print(f"{time.strftime('%T')} {stage}: {now} after {(time.time() - start) / 60:.0f} min {why}", flush=True)
+    if now != "COMPLETE":
+        raise SystemExit(f"stopped at {stage}")
+
+
+def after(*stages):
+    """Wait for all but the last stage, then run the last one."""
+    for stage in stages[:-1]:
+        wait(stage)
+    queue(stages[-1])
+
+
 def queue(*stages):
     for stage in stages:
         patiently(run, stage, minutes=720)
-        start, now = time.time(), "QUEUED"
-        while now in ("QUEUED", "RUNNING", "NEW_SCRIPT"):
-            time.sleep(60)
-            now, why = patiently(state, stage)
-        print(f"{time.strftime('%T')} {stage}: {now} after {(time.time() - start) / 60:.0f} min {why}", flush=True)
-        if now != "COMPLETE":
-            raise SystemExit(f"stopped at {stage}")
+        wait(stage)
 
 
 def outputs(stage):
@@ -153,7 +164,7 @@ def fetch(stage, folder):
 
 if __name__ == "__main__":
     command, *rest = sys.argv[1:] or ["help"]
-    todo = {"run": run, "status": status, "log": log, "fetch": fetch, "queue": queue}.get(command)
+    todo = {"run": run, "status": status, "log": log, "fetch": fetch, "queue": queue, "after": after}.get(command)
     if todo is None or not rest or rest[0] not in STAGES:
         raise SystemExit(__doc__ + "\nstages: " + ", ".join(STAGES))
     todo(*rest)

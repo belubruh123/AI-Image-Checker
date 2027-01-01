@@ -39,6 +39,7 @@ step $MANIFEST $PY clean.py "${COCO[@]}" \
   --tree train=$DATA/openfake/train --tree val=$DATA/openfake/validation --tree dev_ood=$DATA/openfake/t2i \
   --tree test=$DATA/openfake/test --tree reddit=$DATA/openfake/reddit \
   --tree train=$DATA/extra/train --tree val=$DATA/extra/val --tree human=$DATA/extra/human --out $MANIFEST
+step $DATA/styles.txt bash -c "$PY style.py --manifest $MANIFEST | tee $DATA/styles.txt"
 
 if [ "$PROFILE" = gpu ]; then
   step "$RUN/teacher.pt" $PY train.py teacher --manifest $MANIFEST --arch $TEACHER --workers $WORKERS $T_ARGS --out "$RUN/teacher.pt"

@@ -4,6 +4,7 @@ Scans the screen once a second, finds the pictures on it (web pages, videos, gam
 with how likely it is to be AI-generated. Everything runs on the CPU of your own computer; no screenshot leaves it.
 
 - `app/`: the Rust app. One program file plus `model.onnx`.
+- `web/`: a website that checks one picture at a time with the same network, inside the browser.
 - `training/`: data cleaning, teacher, distillation, post-training, tests.
 
 ## Using the app
@@ -35,6 +36,16 @@ cd app && bash macos/bundle.sh out       # macOS, Apple silicon and Intel in one
 `.github/workflows/build.yml` builds all three on GitHub: open *Actions*, *build*, *Run workflow*. Put `model.onnx`
 next to the program.
 
+## Website
+
+```
+cd web && npm ci && npm run build     # the finished site is in web/dist
+```
+
+The network runs in the visitor's browser (WebAssembly), so there is no server part and pictures are never uploaded. Any
+static host works; `.github/workflows/website.yml` publishes it on GitHub Pages. `web/detector.js` prepares pictures
+exactly as the app does, so both give the same answer.
+
 ## How it works
 
 1. **Finding pictures.** Classical image processing on the screenshot, a few milliseconds per screen.
@@ -50,7 +61,8 @@ Training is built so that the network cannot use shortcuts:
 | Watermarks | The same invented marks are stamped on real and AI images; corners and borders are hidden at random |
 | File format | Every image is stored the same way before training |
 | Image size | The display size is drawn first and the class second, so size says nothing |
-| "Drawings are AI" | Human-made paintings, card art, screenshots, cartoons and infographics are in the real class |
+| "Anime is AI" | Every picture's style is labelled, and real and AI are drawn equally often within each style |
+| AI pictures posted as real | A human-made picture is used only if it dates from before 2022 or comes from a known production |
 
 Robustness comes from training on pairs: an untouched crop and the same image after colour, blur, frequency, noise,
 opacity, rescaling, compression or a simulated phone photo of a screen. Both must get the same answer.
@@ -64,8 +76,8 @@ bash train_all.sh gpu      # NVIDIA GPU, 12 GB or more
 bash train_all.sh cpu      # the same steps, smaller
 ```
 
-Or on Kaggle's free GPUs, with four times the data: `python kaggle/push.py run STAGE` for data0, data1, data2, merge,
-teacher, student, post and locked, in that order.
+Or on Kaggle's free GPUs, with more data: `python kaggle/push.py run STAGE` for data0 to data5 (they can run
+at the same time), then merge, teacher, student, post and locked, in that order.
 
 Steps: clean the data, train a DINOv3 teacher with LoRA, distil it into the small network, find the images it still
 gets wrong, train on those, export, then run the locked tests once.
