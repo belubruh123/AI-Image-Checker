@@ -30,7 +30,12 @@ jobs:
           key: screen-${{ runner.os }}-${{ hashFiles('app/Cargo.lock') }}-${{ github.sha }}
           restore-keys: screen-${{ runner.os }}-${{ hashFiles('app/Cargo.lock') }}
       - run: cargo build --release
-      - run: ${{ matrix.try }}
+      - name: The trained network
+        if: always()
+        shell: bash
+        run: bash tests/package.sh target/release/ai-image-detector --model model.onnx
+      - if: always()
+        run: ${{ matrix.try }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
