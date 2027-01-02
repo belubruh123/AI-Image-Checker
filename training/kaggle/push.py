@@ -63,7 +63,7 @@ def kernels():
 def code():
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:xz") as tar:
-        for f in [*HERE.parent.glob("*.py"), *HERE.glob("*.sh"), *HERE.glob("*.py")]:
+        for f in [*HERE.parent.glob("*.py"), *HERE.parent.glob("*.sh"), *HERE.glob("*.sh"), *HERE.glob("*.py")]:
             tar.add(f, arcname=str(f.relative_to(HERE.parent)))
     return base64.b64encode(buf.getvalue()).decode()
 
