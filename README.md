@@ -1,6 +1,6 @@
 # AI Image Detector
 
-Scans the screen once a second, finds the pictures on it (web pages, videos, games) and marks each one
+Press a key, and it finds the pictures on the screen (web pages, videos, games) and marks each one
 with how likely it is to be AI-generated. Everything runs on the CPU of your own computer; no screenshot leaves it.
 
 - `app/`: the Rust app. One program file plus `model.onnx`.
@@ -10,13 +10,14 @@ with how likely it is to be AI-generated. Everything runs on the CPU of your own
 ## Using the app
 
 ```
-ai-image-detector                    scan the screen live
+ai-image-detector                    wait for the hotkey, then scan the screen once
 ai-image-detector --image FILE...    classify image files
 ai-image-detector --screen FILE      find and classify the pictures in a screenshot file
 ```
 
-**Ctrl+Shift+D** (Cmd+Shift+D on a Mac) turns scanning on and off in any program. While it is off the app takes
-no screenshots and uses no CPU. Pick other keys with `--hotkey Ctrl+Alt+F9`.
+**Ctrl+Shift+D** (Cmd+Shift+D on a Mac) scans the screen once, whatever program is in front. The boxes go away as
+soon as something moves, or when you press the key again. In between the app takes no screenshots and does no
+work. Pick other keys with `--hotkey Ctrl+Alt+F9`.
 
 Red tag: 65% or more likely AI. Green: 35% or less. Grey: not sure.
 
@@ -53,8 +54,8 @@ exactly as the app does, so both give the same answer.
    upsampling traces are. A picture is judged from five 224 px views: three at its real size, where the fine
    texture is, and two of the whole picture made smaller, which show how everything fits together. So nothing is
    squeezed out of shape, and it works at any resolution.
-3. **Tracking.** While scanning live, a new picture gets three views and is then left alone until it changes. A video
-   gets one more view each second, and the results are averaged.
+3. **Watching for movement.** While boxes are shown, a few thousand points in and around the pictures are compared
+   four times a second. A playing video may change inside its box, but not around it.
 
 Training is built so that the network cannot use shortcuts:
 

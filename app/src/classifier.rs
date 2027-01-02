@@ -22,8 +22,6 @@ pub enum Look {
     All,
     /// Up to three of them: for a large picture the centre, the small view and a corner.
     Few,
-    /// A single one, another for each number.
-    One(usize),
 }
 
 impl Look {
@@ -31,7 +29,6 @@ impl Look {
         match self {
             Look::All => all.to_vec(),
             Look::Few => all[..all.len().min(3)].to_vec(),
-            Look::One(i) => vec![all[i % all.len()]],
         }
     }
 }
@@ -152,11 +149,9 @@ mod tests {
     }
 
     #[test]
-    fn a_quick_look_takes_the_first_three_and_turns_reach_all() {
+    fn a_quick_look_takes_the_first_three() {
         let all = views(400, 600);
         assert_eq!(Look::Few.pick(&all), all[..3]);
         assert_eq!(Look::Few.pick(&views(224, 448)).len(), 2);
-        let turns: Vec<_> = (0..5).flat_map(|i| Look::One(i).pick(&all)).collect();
-        assert_eq!(turns, all);
     }
 }

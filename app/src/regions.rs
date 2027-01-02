@@ -30,7 +30,8 @@ impl Rect {
         w * h
     }
 
-    pub fn iou(&self, o: &Rect) -> f32 {
+    #[cfg(test)]
+    fn iou(&self, o: &Rect) -> f32 {
         let i = self.overlap(o) as f32;
         i / (self.area() + o.area()) as f32 / (1.0 - i / (self.area() + o.area()) as f32)
     }

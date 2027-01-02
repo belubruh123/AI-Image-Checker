@@ -1,9 +1,11 @@
 //! Finds images on the screen and says how likely each one is to be AI-generated.
 
+#[cfg(windows)]
+mod boxes;
 mod classifier;
 mod overlay;
 mod regions;
-mod tracker;
+mod scan;
 
 use classifier::{probability, Classifier, Look};
 use regions::{find, Frame, Rect};
@@ -12,17 +14,42 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 const USAGE: &str = "\
-ai-image-detector                    scan the screen live and mark the images on it
+ai-image-detector                    wait for the hotkey, then scan the screen once and mark the images
 ai-image-detector --image FILE...    classify whole image files
 ai-image-detector --screen FILE      find and classify the images inside a screenshot file
 ai-image-detector --once             do the same for the current screen
 ai-image-detector --regions FILE     only list the image rectangles in a screenshot file
 ai-image-detector --bench FILE       time both steps on a screenshot file
 Options: --model PATH   (default: model.onnx next to the program)
-         --hotkey KEYS  turns live scanning on and off (default: CmdOrCtrl+Shift+D)";
+         --hotkey KEYS  the key that scans the screen (default: CmdOrCtrl+Shift+D)";
 
-/// Turns live scanning on and off. `CmdOrCtrl` is Cmd on a Mac and Ctrl elsewhere.
+/// Scans the screen once. `CmdOrCtrl` is Cmd on a Mac and Ctrl elsewhere.
 pub const HOTKEY: &str = "CmdOrCtrl+Shift+D";
+
+/// Started with a double click, the program has a text window of its own, which nobody needs.
+#[cfg(windows)]
+mod console {
+    use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
+
+    fn own() -> bool {
+        let mut users = [0u32; 2];
+        unsafe { GetConsoleProcessList(users.as_mut_ptr(), 2) == 1 }
+    }
+
+    pub fn leave() {
+        if own() {
+            unsafe { FreeConsole() };
+        }
+    }
+
+    /// Errors would vanish with the text window, so show them in a message.
+    pub fn complain(error: &str) {
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let (text, title) = (wide(error), wide("AI Image Detector"));
+        unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_ICONERROR) };
+    }
+}
 
 /// Smallest side, in pixels, of a region worth classifying.
 pub const MIN_SIDE: usize = 128;
@@ -109,7 +136,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let ms = median_ms(30, || Ok(drop(find(&f, MIN_SIDE))))?;
             println!("find images in {w}x{h}: {ms:.1} ms, {} found", found.len());
             let r = found.first().copied().unwrap_or(Rect { x: 0, y: 0, w, h });
-            for look in [Look::One(0), Look::Few, Look::All] {
+            for look in [Look::Few, Look::All] {
                 let views = c.logit(&f, &r, look)?.1;
                 let ms = median_ms(20, || c.logit(&f, &r, look).map(|_| ()).map_err(Into::into))?;
                 println!("classify {}x{} with {views} view(s): {ms:.1} ms", r.w, r.h);
@@ -118,7 +145,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         (None, _) => {
             let keys = hotkey.as_deref().unwrap_or(HOTKEY);
             let keys = keys.parse().map_err(|_| format!("{keys} is not a hotkey; write it like Ctrl+Alt+D or F9"))?;
-            overlay::run(load_model(model)?, keys)?
+            let result = load_model(model).and_then(|m| {
+                #[cfg(windows)]
+                console::leave();
+                overlay::run(m, keys)
+            });
+            #[cfg(windows)]
+            if let Err(e) = &result {
+                console::complain(&e.to_string());
+            }
+            result?
         }
         _ => println!("{USAGE}"),
     }

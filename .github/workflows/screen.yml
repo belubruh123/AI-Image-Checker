@@ -1,0 +1,30 @@
+# Tries the app on a real Windows desktop.
+name: screen
+on:
+  workflow_dispatch:
+  push:
+    paths: ["app/**", ".github/workflows/screen.yml"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: screen-${{ hashFiles('app/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: screen-${{ hashFiles('app/Cargo.lock') }}
+      - run: cargo build --release
+      - run: powershell -ExecutionPolicy Bypass -File tests/screen.ps1 target/release/ai-image-detector.exe
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen
+          path: app/*.png
