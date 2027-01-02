@@ -1,4 +1,4 @@
-# Tries the app on a real Windows desktop.
+# Tries the app on a real Windows and a real Mac desktop.
 name: screen
 on:
   workflow_dispatch:
@@ -7,8 +7,16 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-latest
+  screen:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            try: powershell -ExecutionPolicy Bypass -File tests/screen.ps1 target/release/ai-image-detector.exe
+          - os: macos-latest
+            try: swift tests/screen.swift target/release/ai-image-detector tests/stand_in.onnx
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: app
@@ -19,12 +27,12 @@ jobs:
           path: |
             ~/.cargo/registry
             app/target
-          key: screen-${{ hashFiles('app/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: screen-${{ hashFiles('app/Cargo.lock') }}
+          key: screen-${{ runner.os }}-${{ hashFiles('app/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: screen-${{ runner.os }}-${{ hashFiles('app/Cargo.lock') }}
       - run: cargo build --release
-      - run: powershell -ExecutionPolicy Bypass -File tests/screen.ps1 target/release/ai-image-detector.exe
+      - run: ${{ matrix.try }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: screen
+          name: screen-${{ matrix.os }}
           path: app/*.png
