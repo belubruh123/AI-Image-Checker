@@ -57,7 +57,13 @@ pub const MIN_SIDE: usize = 128;
 fn load_model(path: Option<PathBuf>) -> Result<Classifier, Box<dyn Error>> {
     let path = match path {
         Some(p) => p,
-        None => std::env::current_exe()?.with_file_name("model.onnx"),
+        None => {
+            let program = std::env::current_exe()?;
+            let near = program.with_file_name("model.onnx");
+            // In a Mac app, data has its own folder next to the one with the program.
+            let inside = program.parent().and_then(|p| p.parent()).map(|p| p.join("Resources").join("model.onnx"));
+            inside.filter(|p| !near.exists() && p.exists()).unwrap_or(near)
+        }
     };
     let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     Classifier::load(&bytes).map_err(|e| format!("cannot load {}: {e:#}", path.display()).into())

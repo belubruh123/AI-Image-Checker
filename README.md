@@ -7,6 +7,9 @@ with how likely it is to be AI-generated. Everything runs on the CPU of your own
 - `web/`: a website that checks one picture at a time with the same network, inside the browser.
 - `training/`: data cleaning, teacher, distillation, post-training, tests.
 
+Download the app from the [releases page](https://github.com/belubruh123/AI-Image-Checker/releases), or check a single
+picture on the [website](https://belubruh123.github.io/AI-Image-Checker/).
+
 ## Using the app
 
 ```
@@ -34,8 +37,9 @@ cd app && cargo build --profile dist     # Linux, Windows
 cd app && bash macos/bundle.sh out       # macOS, Apple silicon and Intel in one app
 ```
 
-`.github/workflows/build.yml` builds all three on GitHub: open *Actions*, *build*, *Run workflow*. Put `model.onnx`
-next to the program.
+`.github/workflows/build.yml` builds all three on GitHub: open *Actions*, *build*, *Run workflow*. A tag such as `v1.0`
+also puts them on the [releases page](https://github.com/belubruh123/AI-Image-Checker/releases). Keep `model.onnx` next to
+the program.
 
 ## Website
 
@@ -88,9 +92,10 @@ gets wrong, train on those, set the decision threshold, export, then run the loc
 
 ## Status
 
-The model is still being trained, so this repository has no `model.onnx` and no scores yet. Until then the app builds
-but cannot classify. Scores will compare this model with OpenFake's own detector on images that were never used for
-training or tuning: generators it has never seen, pictures from Reddit, and human-made art and screenshots.
+`app/model.onnx` is the trained network, 45 MB. The locked tests, which compare it with OpenFake's own detector on
+images that were never used for training or tuning, are still running. On 2,099 development images, compressed the way
+websites do it, 98.5% of the real pictures pass and 95.8% of the AI pictures are caught if their generator was in the
+training data. From four newer generators that were not, 82% are caught.
 
 ## Licences
 
