@@ -22,7 +22,8 @@ func wait(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval
 func noise(_ w: Int, _ h: Int) -> NSImage {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4,
         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: w * 4, bitsPerPixel: 32)!
-    for i in 0..<w * h * 4 { rep.bitmapData![i] = i % 4 == 3 ? 255 : UInt8.random(in: 40..<220) }
+    // Never as red as a box, because those pixels are counted below.
+    for i in 0..<w * h * 4 { rep.bitmapData![i] = i % 4 == 3 ? 255 : UInt8.random(in: 20..<170) }
     let image = NSImage(size: NSSize(width: CGFloat(w) / scale, height: CGFloat(h) / scale))
     image.addRepresentation(rep)
     return image
@@ -91,10 +92,13 @@ print("::notice title=Screen test::CPU, % of one core: waiting \(waiting), boxes
     + "Black share of the screen: \(f(before.black)), \(f(shown.black)). Box pixels: before \(before.box), shown \(shown.box), "
     + "5 s later \(still.box), after moving \(moved.box). Alive: \(alive). Key \(key). Scale \(scale)")
 // A small copy of the screen, so that a failure can be seen without downloading anything.
-run("/usr/bin/sips", ["-Z", "560", "-s", "format", "jpeg", "-s", "formatOptions", "35", "shown.png", "--out", "small.jpg"])
-if let small = try? Data(contentsOf: URL(fileURLWithPath: "small.jpg")), small.count < 45_000 {
-    print("::notice title=Picture::\(small.base64EncodedString())")
+run("/usr/bin/sips", ["-Z", "480", "-s", "format", "jpeg", "-s", "formatOptions", "35", "shown.png", "--out", "small.jpg"])
+if let small = try? Data(contentsOf: URL(fileURLWithPath: "small.jpg")) {
+    let text = Array(small.base64EncodedString()), part = 4000 // GitHub cuts off longer ones, and keeps ten at most
+    for i in 0..<min(8, (text.count + part - 1) / part) {
+        print("::notice title=Picture \(i)::\(String(text[i * part..<min(text.count, (i + 1) * part)]))")
+    }
 }
-let ok = alive && shown.box > before.box + 2000 && still.box > before.box + 2000 && moved.box <= before.box + 50
+let ok = alive && shown.box > before.box + 2000 && still.box > before.box + 2000 && moved.box <= before.box
     && shown.black < before.black + 0.05 && waiting < 5 && after < 5
 if !ok { print("::error title=Screen test::It does not behave as it should."); exit(1) }
