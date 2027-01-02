@@ -47,9 +47,11 @@ function Press { foreach ($k in 0x11, 0x10, 0x44) { [Screen2]::keybd_event($k, 0
 
 $page = New-Object System.Windows.Forms.Form
 $page.FormBorderStyle = "None"; $page.StartPosition = "Manual"; $page.WindowState = "Maximized"; $page.BackColor = "WhiteSmoke"
+$page.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+# The second one lies partly under the app's own window, which must not change its box.
 $pictures = foreach ($i in 0, 1) {
   $p = New-Object System.Windows.Forms.PictureBox
-  $p.Image = [Screen2]::Noise(300, 260, $i + 1); $p.SetBounds(60 + 400 * $i, 260, 300, 260); $page.Controls.Add($p); $p
+  $p.Image = [Screen2]::Noise(300, 260, $i + 1); $p.SetBounds($(if ($i) { $page.Width - 360 } else { 60 }), $(if ($i) { 100 } else { 260 }), 300, 260); $page.Controls.Add($p); $p
 }
 $page.Show(); Wait 1
 $app = Start-Process $Program -ArgumentList "--model", "$PSScriptRoot/stand_in.onnx" -PassThru; Wait 8
@@ -61,6 +63,6 @@ $report = "CPU, % of one core: waiting $waiting, boxes shown $watching, after $a
   "Black share of the screen: $([math]::Round($before[0], 3)), $([math]::Round($shown[0], 3)). " +
   "Box pixels: before $($before[1]), shown $($shown[1]), 5 s later $($still[1]), after moving $($moved[1]). Alive: $alive"
 Write-Output "::notice title=Screen test::$report"
-$ok = $alive -and $before[1] -eq 0 -and $shown[1] -gt 2000 -and $still[1] -gt 2000 -and $moved[1] -eq 0 -and
+$ok = $alive -and $before[1] -eq 0 -and $shown[1] -gt 8000 -and $still[1] -gt 8000 -and $moved[1] -eq 0 -and
   $shown[0] -lt $before[0] + 0.05 -and $waiting -lt 5 -and $after -lt 5
 if (-not $ok) { Write-Output "::error title=Screen test::It does not behave as it should."; exit 1 }

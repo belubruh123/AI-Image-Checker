@@ -49,7 +49,9 @@ func look(_ name: String) -> (black: Double, box: Int) {
 let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
 window.backgroundColor = NSColor(white: 0.95, alpha: 1)
 let pictures = [0, 1].map { i -> NSImageView in
-    let v = NSImageView(frame: NSRect(x: 80 + CGFloat(i) * 420, y: 240, width: 300 , height: 260))
+    // The second one lies partly under the app's own window, which must not change its box.
+    let corner = NSPoint(x: screen.frame.width - 360, y: screen.frame.height - 360)
+    let v = NSImageView(frame: NSRect(origin: i == 0 ? NSPoint(x: 80, y: 240) : corner, size: NSSize(width: 300, height: 260)))
     v.image = noise(Int(300 * scale), Int(260 * scale))
     window.contentView!.addSubview(v)
     return v

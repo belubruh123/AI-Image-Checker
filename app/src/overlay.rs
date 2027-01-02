@@ -156,6 +156,8 @@ struct App {
     press: Sender<()>,
     /// The state the windows were last drawn for.
     drawn: u64,
+    /// Frames until the control window has surely taken its place.
+    settling: u8,
     hotkey: String,
     listener: Result<GlobalHotKeyManager, global_hotkey::Error>,
 }
@@ -201,6 +203,18 @@ fn overlay(ctx: &egui::Context, found: &[Found]) {
     });
 }
 
+/// Width and height of the control window.
+const CONTROL: [f32; 2] = [300.0, 150.0];
+
+/// Keep the control window off the pictures: into the top right corner at the start, and out of our own
+/// screenshots (Windows and macOS, no effect on Linux).
+fn step_aside(ctx: &egui::Context) {
+    ctx.send_viewport_cmd(egui::ViewportCommand::ContentProtected(true));
+    if let Some(screen) = ctx.input(|i| i.viewport().monitor_size) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(screen.x - CONTROL[0] - 24.0, 48.0)));
+    }
+}
+
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // `ui` does not run while the control window is minimised, so ask for a run when the boxes must change.
@@ -214,6 +228,10 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let (state, version) = self.shared.state().clone();
         self.drawn = version;
+        if self.settling > 0 {
+            self.settling -= 1;
+            step_aside(ui.ctx());
+        }
         egui::Frame::central_panel(ui.style()).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             ui.heading(match &state {
@@ -276,7 +294,7 @@ pub fn run(model: Classifier, hotkey: HotKey) -> Result<(), Box<dyn Error>> {
     let mut options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_title("AI Image Detector")
-            .with_inner_size([300.0, 150.0])
+            .with_inner_size(CONTROL)
             .with_resizable(false)
             // On a Mac the overlay is only see-through if the first window could be as well.
             .with_transparent(cfg!(target_os = "macos"))
@@ -306,7 +324,7 @@ pub fn run(model: Classifier, hotkey: HotKey) -> Result<(), Box<dyn Error>> {
             let for_scanner = shared.clone();
             std::thread::spawn(move || serve(model, presses, for_scanner));
             let listener = listen(hotkey, press.clone());
-            Ok(Box::new(App { shared, press, drawn: 0, hotkey: readable(hotkey), listener }))
+            Ok(Box::new(App { shared, press, drawn: 0, settling: 3, hotkey: readable(hotkey), listener }))
         }),
     )?;
     Ok(())
