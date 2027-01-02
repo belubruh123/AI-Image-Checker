@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 const PERIOD: Duration = Duration::from_secs(1);
 /// Time to a second look after pictures moved, because the first one may have been taken mid-scroll.
 const SECOND_LOOK: Duration = Duration::from_millis(150);
-/// Crops classified per screenshot, so a page full of pictures cannot stall it: four new pictures, or more videos.
+/// Views classified per screenshot, so a page full of pictures cannot stall it: four new pictures, or more videos.
 const BUDGET: usize = 12;
 
 #[derive(Default, PartialEq)]
@@ -86,7 +86,7 @@ fn scan_once(
     let f = Frame { rgba: &rgba, w, h };
     let regions = find(&f, MIN_SIDE);
     let tracks = tracker.update(&f, &regions, BUDGET, |r, looks| {
-        // Video is judged again every second, so each time one more crop is enough.
+        // Video is judged again every second, so each time one more view is enough.
         model.logit(&f, r, if looks == 0 { Look::Few } else { Look::One(looks) })
     })?;
     let mut tracks = tracks.to_vec();

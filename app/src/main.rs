@@ -110,9 +110,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("find images in {w}x{h}: {ms:.1} ms, {} found", found.len());
             let r = found.first().copied().unwrap_or(Rect { x: 0, y: 0, w, h });
             for look in [Look::One(0), Look::Few, Look::All] {
-                let crops = c.logit(&f, &r, look)?.1;
+                let views = c.logit(&f, &r, look)?.1;
                 let ms = median_ms(20, || c.logit(&f, &r, look).map(|_| ()).map_err(Into::into))?;
-                println!("classify {}x{} with {crops} crop(s): {ms:.1} ms", r.w, r.h);
+                println!("classify {}x{} with {views} view(s): {ms:.1} ms", r.w, r.h);
             }
         }
         (None, _) => {

@@ -8,7 +8,7 @@ const GRID: usize = 12;
 const SAME: f32 = 1.5;
 /// Change above which it is a different picture, for example a scene cut or a page scroll.
 const CUT: f32 = 28.0;
-/// Most crops that count towards a video's average.
+/// Most views that count towards a video's average.
 const MEMORY: f32 = 12.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,8 +70,8 @@ pub struct Tracker {
 
 impl Tracker {
     /// Match regions to tracks, calling `classify` only for new or changed pictures. It is told how often the
-    /// picture was looked at before, and returns the mean logit and the number of crops behind it.
-    /// Once `budget` crops are used, the other regions wait for the next screenshot.
+    /// picture was looked at before, and returns the mean logit and the number of views behind it.
+    /// Once `budget` views are used, the other regions wait for the next screenshot.
     pub fn update<E>(
         &mut self,
         f: &Frame,
@@ -110,16 +110,16 @@ impl Tracker {
                 continue;
             }
             let same = known.filter(|_| moved.is_some_and(|d| d < CUT));
-            let (logit, crops) = classify(r, same.as_ref().map_or(0, |t| t.looks))?;
-            used += crops;
-            let crops = crops as f32;
+            let (logit, views) = classify(r, same.as_ref().map_or(0, |t| t.looks))?;
+            used += views;
+            let views = views as f32;
             self.tracks.push(match same {
                 Some(t) => {
-                    let weight = (t.weight + crops).min(MEMORY);
-                    let logit = t.logit + (logit - t.logit) * crops / weight;
+                    let weight = (t.weight + views).min(MEMORY);
+                    let logit = t.logit + (logit - t.logit) * views / weight;
                     Track { rect: *r, logit, weight, looks: t.looks + 1, missed: 0, look: now }
                 }
-                None => Track { rect: *r, logit, weight: crops, looks: 1, missed: 0, look: now },
+                None => Track { rect: *r, logit, weight: views, looks: 1, missed: 0, look: now },
             });
         }
         // Keep a lost region for two screenshots, so one missed detection does not flicker, unless
@@ -167,13 +167,13 @@ mod tests {
     }
 
     #[test]
-    fn a_first_look_with_more_crops_counts_for_more() {
+    fn a_first_look_with_more_views_counts_for_more() {
         let (mut t, mut looks) = (Tracker::default(), Vec::new());
-        for (level, logit, crops) in [(100, 4.0, 3), (110, 0.0, 1), (200, -4.0, 3)] {
+        for (level, logit, views) in [(100, 4.0, 3), (110, 0.0, 1), (200, -4.0, 3)] {
             let px = vec![level; 240 * 120 * 4];
             t.update(&Frame { rgba: &px, w: 240, h: 120 }, &[R], 9, |_, n| {
                 looks.push(n);
-                Ok::<_, Infallible>((logit, crops))
+                Ok::<_, Infallible>((logit, views))
             })
             .unwrap();
             looks.push((t.tracks[0].logit * 10.0) as usize); // negative becomes 0

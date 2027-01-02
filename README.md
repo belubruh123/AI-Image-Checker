@@ -50,10 +50,11 @@ exactly as the app does, so both give the same answer.
 
 1. **Finding pictures.** Classical image processing on the screenshot, a few milliseconds per screen.
 2. **Classifying.** ViT-S/16 (21.9M parameters, started from DINOv3) on RGB plus a high-pass residual, which is where generator and
-   upsampling traces are. Each picture is judged from up to five 224 px crops at its real size, not squeezed to a
-   fixed size, so it works at any resolution.
-3. **Tracking.** While scanning live, a new picture gets three crops and is then left alone until it changes. A video
-   gets one more crop each second, each time from another place, and the results are averaged.
+   upsampling traces are. A picture is judged from five 224 px views: three at its real size, where the fine
+   texture is, and two of the whole picture made smaller, which show how everything fits together. So nothing is
+   squeezed out of shape, and it works at any resolution.
+3. **Tracking.** While scanning live, a new picture gets three views and is then left alone until it changes. A video
+   gets one more view each second, and the results are averaged.
 
 Training is built so that the network cannot use shortcuts:
 
@@ -79,7 +80,7 @@ bash train_all.sh cpu      # the same steps, smaller
 
 Or on Kaggle's free GPUs, with more data: `python kaggle/push.py run STAGE`. `STAGES` in that file lists
 them with what each one needs. The model takes this way: data0 to data5, merge, teacher, vit1, vit2; then data6,
-merge2, teacher2, vit3 and data7, merge3, teacher3 with newer generators; then post and locked.
+merge2, teacher2, vit3 and data7, merge3, teacher3 with newer generators; then post, final, baseline and locked.
 
 Steps: clean the data, train a DINOv3 teacher with LoRA, distil it into the small network, find the images it still
 gets wrong, train on those, set the decision threshold, export, then run the locked tests once.

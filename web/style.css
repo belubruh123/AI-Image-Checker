@@ -35,6 +35,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; background: v
 #picture canvas { max-width: 100%; max-height: 68vh; display: block; }
 #areas b { position: absolute; border: 2px solid var(--tone); font: 700 13px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 #areas b span { position: absolute; right: 0; bottom: 0; padding: 4px 6px; background: var(--tone); color: #fff; }
+#areas b.afar { border-style: dashed; }
+#areas b.afar span { right: auto; left: 0; }
 #areas { --ai: #c42537; --real: #14724a; --unsure: #5a6570; }
 #reading { padding: 28px 24px; display: flex; flex-direction: column; gap: 18px; align-items: flex-start; }
 #word { margin: 0 0 4px; font-size: 1.55rem; line-height: 1.2; letter-spacing: -0.01em; color: var(--tone, var(--ink)); }

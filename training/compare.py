@@ -17,7 +17,7 @@ from sklearn.metrics import roc_auc_score
 from torch.utils.data import DataLoader, Dataset
 
 import augment
-from train import SIZE, crop_grid, device_setup, load_ckpt, load_rows, per_style, read_rgb
+from train import SIZE, views, device_setup, load_ckpt, load_rows, per_style, read_rgb
 
 CONDITIONS = ("screen", "web", *augment.EDITS, "recapture")
 DISPLAY_SHORT = 768  # short side of a large image on a laptop screen
@@ -80,7 +80,7 @@ class Ours:
         if f != 1:
             w, h = max(SIZE, round(w * f)), max(SIZE, round(h * f))
             img = cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_LINEAR)
-        return np.stack([img[y:y + SIZE, x:x + SIZE] for y, x in crop_grid(h, w)])
+        return np.stack(views(img))
 
     def __call__(self, x):
         return self.net(x)[0] / self.temperature

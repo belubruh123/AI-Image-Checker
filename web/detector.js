@@ -3,16 +3,23 @@ export const SIZE = 224;
 const MAX_SHORT = 768; // the largest scale seen in training
 const MOST = 5;
 
-/** Crop corners [y, x] covering an h x w picture. Mirrors `crop_grid` in training/train.py. */
-export function cropGrid(h, w) {
-  const my = h - SIZE, mx = w - SIZE;
+/**
+ * What a picture is judged by: 224 x 224 windows at (y, x) of the picture resized to h x w. Some are at its real
+ * size, two show the whole picture made smaller. Mirrors `views` in training/train.py.
+ */
+export function views(h, w) {
+  const my = h - SIZE, mx = w - SIZE, at = (y, x) => ({ h, w, y, x });
   if (Math.min(h, w) * 2 >= SIZE * 3) {
-    return [[my >> 1, mx >> 1], [0, 0], [0, mx], [my, 0], [my, mx]];
+    const small = (short) => {
+      const [sh, sw] = [h, w].map((side) => Math.round((side * short) / Math.min(h, w)));
+      return { h: sh, w: sw, y: (sh - SIZE) >> 1, x: (sw - SIZE) >> 1 };
+    };
+    return [at(my >> 1, mx >> 1), small((SIZE * 3) / 2), at(0, 0), at(my, mx), small(SIZE)];
   }
   const n = Math.min(MOST, Math.max(1, Math.round(Math.max(h, w) / SIZE)));
   return Array.from({ length: n }, (_, i) => {
     const a = n > 1 ? i / (n - 1) : 0.5;
-    return [Math.trunc(my * (h > w ? a : 0.5)), Math.trunc(mx * (w >= h ? a : 0.5))];
+    return at(Math.trunc(my * (h > w ? a : 0.5)), Math.trunc(mx * (w >= h ? a : 0.5)));
   });
 }
 
@@ -84,13 +91,17 @@ export function cropInput({ rgb, w }, [y, x]) {
   return out;
 }
 
-/** Check every crop with `run` (input => probability) and average them the way the app does. */
+/** Check every view with `run` (input => probability) and average them the way the app does. */
 export async function check(rgba, w, h, run) {
-  const picture = prepare(rgba, w, h), crops = [];
-  for (const at of cropGrid(picture.h, picture.w)) {
-    crops.push({ y: at[0], x: at[1], p: await run(cropInput(picture, at)) });
+  const picture = prepare(rgba, w, h), seen = [];
+  for (const v of views(picture.h, picture.w)) {
+    const real = v.w === picture.w && v.h === picture.h;
+    const rgb = real ? picture.rgb : resize(picture.rgb, picture.w, picture.h, v.w, v.h);
+    const p = await run(cropInput({ rgb, w: v.w }, [v.y, v.x]));
+    // Where it lies, as parts of the picture's width and height.
+    seen.push({ p, left: v.x / v.w, top: v.y / v.h, width: SIZE / v.w, height: SIZE / v.h, small: !real });
   }
-  const logits = crops.map(({ p }) => Math.min(1 - 1e-4, Math.max(1e-4, p))).map((p) => Math.log(p / (1 - p)));
+  const logits = seen.map(({ p }) => Math.min(1 - 1e-4, Math.max(1e-4, p))).map((p) => Math.log(p / (1 - p)));
   const mean = logits.reduce((a, b) => a + b, 0) / logits.length;
-  return { p: 1 / (1 + Math.exp(-mean)), crops, w: picture.w, h: picture.h };
+  return { p: 1 / (1 + Math.exp(-mean)), views: seen };
 }

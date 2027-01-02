@@ -44,7 +44,7 @@ async function open(file) {
   worker.postMessage({ id, rgba: data, w: canvas.width, h: canvas.height }, [data.buffer]);
 }
 
-function show({ p, crops, w, h, ms }) {
+function show({ p, views, ms }) {
   const kind = tone(p), canvas = $("picture").querySelector("canvas");
   say(WORDS[kind], "", kind);
   const number = document.createElement("b");
@@ -53,15 +53,16 @@ function show({ p, crops, w, h, ms }) {
   $("scale").hidden = false;
   $("marker").style.left = percent(p);
   const seconds = (ms / 1000).toFixed(1);
-  $("detail").textContent = crops.length > 1 ? `Checked ${crops.length} areas in ${seconds} s. Each is marked with its own result.`
+  $("detail").textContent = views.length > 1 ? `Checked ${views.length} areas, close up and from afar, in ${seconds} s. Each is marked with its own result.`
     : `Checked the whole picture in ${seconds} s.`;
   if (Math.min(canvas.width, canvas.height) < SIZE) {
     $("detail").textContent += " It is very small, so the result is less reliable.";
   }
-  $("areas").replaceChildren(...crops.map((c) => {
+  $("areas").replaceChildren(...views.map((c) => {
     const box = document.createElement("b"), text = document.createElement("span");
-    box.style.cssText = `left:${(c.x / w) * 100}%;top:${(c.y / h) * 100}%;width:${(SIZE / w) * 100}%;` +
-      `height:${(SIZE / h) * 100}%;--tone:var(--${tone(c.p)})`;
+    box.style.cssText = `left:${c.left * 100}%;top:${c.top * 100}%;width:${c.width * 100}%;` +
+      `height:${c.height * 100}%;--tone:var(--${tone(c.p)})`;
+    box.classList.toggle("afar", c.small);
     text.textContent = percent(c.p);
     box.append(text);
     return box;

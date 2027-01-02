@@ -88,12 +88,32 @@ def eval_view(img, r, condition, max_short):
 
 
 def crop_grid(h, w, size=SIZE, most=5):
-    """Crop corners covering an h x w region. Mirrored by `crop_grid` in app/src/classifier.rs."""
+    """Crop corners covering an h x w region."""
     if min(h, w) >= 1.5 * size:
         return [((h - size) // 2, (w - size) // 2), (0, 0), (0, w - size), (h - size, 0), (h - size, w - size)]
     n = min(most, max(1, round(max(h, w) / size)))
     at = [i / (n - 1) if n > 1 else 0.5 for i in range(n)]
     return [(int((h - size) * (a if h > w else 0.5)), int((w - size) * (a if w >= h else 0.5))) for a in at]
+
+
+def views(img):
+    """What the app judges a picture by: crops at its real size, and the whole picture made smaller.
+
+    The crops show the fine texture, the small views how everything fits together. On development pictures the
+    two together are right clearly more often than five crops. Mirrored in app/src/classifier.rs and web/detector.js.
+    """
+    def crop(x, a, b):
+        m = [x.shape[i] - SIZE for i in (0, 1)]
+        return x[int(m[0] * a):int(m[0] * a) + SIZE, int(m[1] * b):int(m[1] * b) + SIZE]
+
+    h, w = img.shape[:2]
+    if min(h, w) < 1.5 * SIZE:
+        return [img[y:y + SIZE, x:x + SIZE] for y, x in crop_grid(h, w)]
+    small = []
+    for short in (SIZE * 3 // 2, SIZE):
+        f = short / min(h, w)
+        small.append(img if f == 1 else cv2.resize(img, (round(w * f), round(h * f)), interpolation=cv2.INTER_AREA))
+    return [crop(img, .5, .5), crop(small[0], .5, .5), crop(img, 0, 0), crop(img, 1, 1), crop(small[1], .5, .5)]
 
 
 class ScaledCrops(Dataset):
