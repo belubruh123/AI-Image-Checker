@@ -7,8 +7,8 @@ with how likely it is to be AI-generated. Everything runs on the CPU of your own
 - `web/`: a website that checks one picture at a time with the same network, inside the browser.
 - `training/`: data cleaning, teacher, distillation, post-training, tests.
 
-Download the app from the [releases page](https://github.com/belubruh123/AI-Image-Checker/releases), or check a single
-picture on the [website](https://belubruh123.github.io/AI-Image-Checker/).
+Check a single picture on the [website](https://belubruh123.github.io/AI-Image-Checker/), or download the app from the
+[releases page](https://github.com/belubruh123/AI-Image-Checker/releases) once the first release is out.
 
 ## Using the app
 
