@@ -48,7 +48,7 @@ STAGES = {
     "post": (True, 8, [*MOST, "teacher3", "vit3"]),
     "final": (True, 2, [*MOST, "vit3", "post"]),
     "baseline": (True, 4, MOST),
-    "locked": (True, 4, [*MOST, "baseline", "final"]),  # once, when the model is final
+    "locked": (True, 4, [*MOST, "baseline", "post"]),  # once, when the model is final
 }
 START = '''import base64, io, os, subprocess, sys, tarfile
 os.makedirs("/tmp/code", exist_ok=True)

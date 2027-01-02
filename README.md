@@ -81,7 +81,7 @@ bash train_all.sh cpu      # the same steps, smaller
 
 Or on Kaggle's free GPUs, with more data: `python kaggle/push.py run STAGE`. `STAGES` in that file lists
 them with what each one needs. The model takes this way: data0 to data5, merge, teacher, vit1, vit2; then data6,
-merge2, teacher2, vit3 and data7, merge3, teacher3 with newer generators; then post, final, baseline and locked.
+merge2, teacher2, vit3 and data7, merge3, teacher3 with newer generators; then post, baseline and locked. `final` compares the student before and after post.
 
 Steps: clean the data, train a DINOv3 teacher with LoRA, distil it into the small network, find the images it still
 gets wrong, train on those, set the decision threshold, export, then run the locked tests once.
