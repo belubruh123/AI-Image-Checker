@@ -55,7 +55,7 @@ exactly as the app does, so both give the same answer.
    texture is, and two of the whole picture made smaller, which show how everything fits together. So nothing is
    squeezed out of shape, and it works at any resolution.
 3. **Watching for movement.** While boxes are shown, a few thousand points in and around the pictures are compared
-   four times a second. A playing video may change inside its box, but not around it.
+   four times a second. The box of a playing video stays for five seconds.
 
 Training is built so that the network cannot use shortcuts:
 

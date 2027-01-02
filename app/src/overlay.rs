@@ -13,10 +13,12 @@ use std::error::Error;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Time from one check for movement to the next, while boxes are shown.
 const CHECK: Duration = Duration::from_millis(250);
+/// Boxes on something that moves all the time go away after this, or they would never go.
+const VIDEO: Duration = Duration::from_secs(5);
 /// Time for old boxes to leave the screen before a screenshot.
 const CLEAR: Duration = Duration::from_millis(80);
 
@@ -111,9 +113,10 @@ fn serve(model: Classifier, presses: Receiver<()>, shared: Arc<Shared>) {
         if none {
             continue;
         }
+        let (start, limit) = (Instant::now(), if watch.has_video() { VIDEO } else { Duration::MAX });
         loop {
             match presses.recv_timeout(CHECK) {
-                Err(RecvTimeoutError::Timeout) if !has_moved(&watch) => {}
+                Err(RecvTimeoutError::Timeout) if start.elapsed() < limit && !has_moved(&watch) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
                 _ => break,
             }

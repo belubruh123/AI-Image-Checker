@@ -138,6 +138,11 @@ impl Watch {
         }
     }
 
+    /// Whether something in a box moves all the time, as a video or a game does.
+    pub fn has_video(&self) -> bool {
+        self.spots.iter().any(|s| s.video)
+    }
+
     pub fn moved(&self, f: &Frame) -> bool {
         self.size != (f.w, f.h)
             || self.spots.iter().any(|s| changed(f, &s.around) || (!s.video && changed(f, &s.inside)))
@@ -208,7 +213,9 @@ mod tests {
     #[test]
     fn a_playing_video_keeps_its_box_until_it_is_scrolled() {
         let mut watch = Watch::new(&frame(&page(&at(0), 0)), &at(0));
+        assert!(!watch.has_video());
         watch.note_videos(&frame(&page(&at(0), 1)));
+        assert!(watch.has_video());
         assert!(!watch.moved(&frame(&page(&at(0), 2))));
         assert!(watch.moved(&frame(&page(&at(60), 2))));
     }
