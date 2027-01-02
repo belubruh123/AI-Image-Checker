@@ -29,7 +29,7 @@ OWNER = HERE.parent.parent / "data" / "kaggle_owner"  # not in the repository
 DATA = ["data0", "data1", "data2", "data3", "data4", "data5"]
 MORE = [*DATA, "data6", "merge2"]  # the same with newer generators
 MOST = [*DATA, "data6", "data7", "merge3"]  # and with more of the two most used ones
-SCRIPTS = {"merge2": "merge2", "merge3": "merge2", "teacher2": "teacher2", "teacher3": "teacher2"}
+SCRIPTS = {"merge2": "merge2", "merge3": "merge2", "teacher2": "teacher2", "teacher3": "teacher2", "baseline": "locked"}
 # stage: (GPU, hours at most, earlier stages whose output it needs)
 STAGES = {
     "speed": (True, 0.5, []),
@@ -46,7 +46,8 @@ STAGES = {
     "vit3": (True, 5, [*MORE, "teacher2", "vit2"]),
     "teacher3": (True, 5, [*MOST, "teacher2"]),
     "post": (True, 8, [*MOST, "teacher3", "vit3"]),
-    "locked": (True, 4, [*MOST, "post"]),  # once, when the model is final
+    "baseline": (True, 4, MOST),
+    "locked": (True, 4, [*MOST, "baseline", "post"]),  # once, when the model is final
 }
 START = '''import base64, io, os, subprocess, sys, tarfile
 os.makedirs("/tmp/code", exist_ok=True)
