@@ -8,6 +8,7 @@ gpt_image    GPT pictures in many styles (their version is not stated), and GPT 
 banana       Nano Banana and Nano Banana Pro
 qwen21       Qwen-Image 2.1
 niji         Midjourney's anime model
+posts_more   more GPT Image 2 and Nano Banana Pro posts, without screenshots and without Google's mark in the corner
 
 Generators in UNSEEN stay out of training on purpose, so the locked test can still tell how the detector does
 on a generator it has never met. Copies of locked pictures are dropped later by clean.py.
@@ -76,6 +77,30 @@ def rapidata(n, rng):
                 yield data, r["prompt"], name
 
 
+class Screenshots:
+    """Finds posts that show a program or a comparison rather than one generated picture."""
+    SHOWS = ["a screenshot of a chat with an assistant", "a screenshot of a search engine", "a screenshot of a web page",
+             "a screenshot of a computer program", "several pictures side by side with the name of each above it"]
+    OTHER = ["a photo", "a portrait photo", "a product photo", "an illustration", "an anime drawing", "a painting", "a poster",
+             "an infographic", "a 3d render", "a logo", "a comic", "a magazine cover", "a character sheet"]
+
+    def __init__(self):
+        from transformers import CLIPModel, CLIPTokenizerFast
+
+        from style import NAME, features
+        self.net, self.features = CLIPModel.from_pretrained(NAME).eval(), features
+        words = CLIPTokenizerFast.from_pretrained(NAME)(self.SHOWS + self.OTHER, padding=True, return_tensors="pt")
+        self.text = features(self.net.get_text_features(**words)).detach()
+
+    def __call__(self, img):
+        import torch
+        x = cv2.cvtColor(cv2.resize(img, (224, 224), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+        x = (x / 255 - (0.4815, 0.4578, 0.4082)) / (0.2686, 0.2613, 0.2758)
+        with torch.inference_mode():
+            seen = self.features(self.net.get_image_features(pixel_values=torch.from_numpy(x).permute(2, 0, 1)[None].float()))
+        return float((100 * seen @ self.text.T).softmax(-1)[0, :len(self.SHOWS)].sum()) > 0.5
+
+
 def posts(name, n, rng):
     """Pictures posted with their prompt. Posts that show a picture they started from are left out."""
     repo = f"Goku-OpenLab/{name}-prompts-datasets"
@@ -85,7 +110,8 @@ def posts(name, n, rng):
         images = (r.get("media") or {}).get("images") or []
         prompt = (r.get("raw_p") or "").lower()
         safe = "safe for work" in str((r.get("spec") or {}).get("safety_rating")).lower()
-        if len(images) == 1 and safe and prompt and not any(w in prompt for w in REDRAWN):
+        named = (r.get("model_info") or {}).get("name") == name
+        if len(images) == 1 and safe and prompt and named and not any(w in prompt for w in REDRAWN):
             jobs.append((f"{HUB}/datasets/{repo}/resolve/main/{images[0]}", r["id"]))
     print(f"{name}: {len(jobs)} of {len(lines)} posts fit", flush=True)
     for data, key in download(rng.sample(jobs, min(len(jobs), 900 * n))):
@@ -144,14 +170,27 @@ def niji(n, rng):
                     yield both["jpg"], key, "niji"
 
 
+def posts_more(n, rng):
+    shows, left = Screenshots(), 0
+    for name in ("gpt-image-2", "nano-banana-pro"):
+        for data, key, _ in posts(name, 5 * n, rng):
+            img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+            if img is None or shows(img):
+                left += 1
+                continue
+            yield img[:int(len(img) * 0.9)] if name == "nano-banana-pro" else img, key, name
+    print(f"posts_more: {left} screenshots left out", flush=True)
+
+
 def collect(source, out, n):
     count, seen, start = {}, set(), time.time()
     try:
         for data, key, name in source(n, random.Random(source.__name__)):
             if any(name.startswith(u) for u in UNSEEN):
                 raise ValueError(f"{name} must stay unseen")
-            mark = hashlib.sha1(data).digest()
-            img = None if mark in seen else cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+            ready = isinstance(data, np.ndarray)
+            mark = hashlib.sha1(data.tobytes() if ready else data).digest()
+            img = None if mark in seen else data if ready else cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
             seen.add(mark)
             if img is not None:
                 split = by_key(key, 1, val=4, human=0)
@@ -168,7 +207,8 @@ def main():
     ap.add_argument("--times", type=int, default=1)
     ap.add_argument("--only", nargs="+", default=[])
     args = ap.parse_args()
-    chosen = [s for s in (rapidata, gpt_image, banana, qwen21, niji) if not args.only or s.__name__ in args.only]
+    chosen = [s for s in (rapidata, gpt_image, banana, qwen21, niji, posts_more)
+              if (s.__name__ in args.only if args.only else s is not posts_more)]
     with ThreadPoolExecutor(5) as pool:
         list(pool.map(lambda s: collect(s, args.out, args.times), chosen))
 

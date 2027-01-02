@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage merge2: add the newer generators of data6. Styles that are already known are kept.
+# Stages merge2 and merge3: add the newer generators of data6 and data7. Styles that are already known are kept.
 set -euo pipefail
 OUT=${OUT:-/kaggle/working}; IN=${IN:-/kaggle/input}; D=/tmp/data; mkdir -p $D
 for f in $(find -L $IN -name 'data[0-9].bin'); do ln -sf "$f" $D/; done
